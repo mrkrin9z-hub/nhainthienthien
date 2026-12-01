@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { MapPin, Minus, Phone, Plus, Trash2, UserRound } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { ProductPickerDialog } from "@/components/admin/product-picker";
@@ -241,6 +241,20 @@ export function OrderDesk({
       });
     return shipEstimate(lines, fulfillment, shipPolicy);
   }, [chosen, fulfillment, shipPolicy]);
+  const lastHintFee = useRef<number | null>(null);
+  useEffect(() => {
+    if (fulfillment !== "delivery" || goods == null) {
+      if (fulfillment === "pickup") lastHintFee.current = null;
+      return;
+    }
+    const current = customerShip.trim() === "" ? null : digits(customerShip);
+    // Trống hoặc vẫn đúng gợi ý trước → theo gợi ý mới (freeship / đổi hàng).
+    const untouched = current === null || (lastHintFee.current != null && current === lastHintFee.current);
+    if (untouched) {
+      setCustomerShip(String(shipHint.fee));
+      lastHintFee.current = shipHint.fee;
+    }
+  }, [fulfillment, goods, shipHint.fee, customerShip]);
   const shipGap = goods == null ? 0 : freeshipRemain(goods, shipHint.freeFrom);
   const enteredPay = !isCodPay && Number.isFinite(digits(deposit)) ? digits(deposit) : 0;
   const draftPaid = mode === "create" ? enteredPay : 0;
@@ -307,7 +321,7 @@ export function OrderDesk({
               ? payLabel || "Tiền mặt"
               : "",
         ...(collectAmount > 0 ? { collectAmount } : {}),
-        customerShip: customerShip.trim() === "" ? null : digits(customerShip),
+        customerShip: fulfillment === "pickup" || customerShip.trim() === "" ? null : digits(customerShip),
         shipBy: localIso(shipBy),
         autoCancelAt: null,
         paymentMethod: commercePay,
@@ -375,7 +389,21 @@ export function OrderDesk({
                   onChange={(event) => {
                     const next = event.target.value as "pickup" | "delivery";
                     setFulfillment(next);
-                    if (next === "pickup") setAddress("");
+                    if (next === "pickup") {
+                      setAddress("");
+                      setCustomerShip("");
+                    } else if (!customerShip.trim() && goods != null) {
+                      setCustomerShip(String(shipEstimate(
+                        chosen
+                          .filter((line) => line.lineTotal != null)
+                          .map((line) => {
+                            const size = skuSize(line.sku);
+                            return { width: size.width, height: size.height, amount: line.lineTotal ?? 0 };
+                          }),
+                        "delivery",
+                        shipPolicy,
+                      ).fee));
+                    }
                   }}
                 >
                   <option value="pickup">Lấy tại tiệm</option>
@@ -596,7 +624,10 @@ export function OrderDesk({
                     type="button"
                     className="font-semibold text-[#2563eb] hover:underline disabled:opacity-50"
                     disabled={fieldsLocked || goods == null}
-                    onClick={() => setCustomerShip(String(shipHint.fee))}
+                    onClick={() => {
+                      setCustomerShip(String(shipHint.fee));
+                      lastHintFee.current = shipHint.fee;
+                    }}
                   >
                     Áp dụng gợi ý
                   </button>
@@ -672,7 +703,10 @@ export function OrderDesk({
                             onValueChange={(value) => setEditAmount(value == null ? "" : String(value))}
                           />
                           <select className={control} value={editMethod} onChange={(event) => setEditMethod(event.target.value)} aria-label="Hình thức thanh toán">
-                            {["Tiền mặt", "Chuyển khoản", "Ví cửa hàng"].map((method) => (
+                            {[
+                              ...RETAIL_PAYMENT_METHODS.filter((item) => item.id !== "cod").map((item) => item.label),
+                              ...(editMethod && !RETAIL_PAYMENT_METHODS.some((item) => item.label === editMethod) ? [editMethod] : []),
+                            ].map((method) => (
                               <option key={method} value={method}>
                                 {method}
                               </option>

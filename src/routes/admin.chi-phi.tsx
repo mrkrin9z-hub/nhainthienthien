@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
 import { ListPager, useListPage } from "@/components/admin/list-page";
@@ -16,13 +16,27 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { vnMonth, vnYmd } from "@/domain/calc";
 import { EXPENSE_CATEGORIES, type ExpenseCategoryId, type WalletId } from "@/domain/money";
 import { formatVnd } from "@/lib/brand";
-import { getMe, getMoneyDesk, removeExpense, saveExpense } from "@/lib/admin.functions";
+import { getMe, getMoneyDesk, removeExpense, saveExpense, updateExpense } from "@/lib/admin.functions";
 
 export const Route = createFileRoute("/admin/chi-phi")({
   component: ExpensePage,
 });
 
 const control = "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm";
+
+type ExpenseRow = {
+  id: string;
+  name: string;
+  amount: number;
+  note: string;
+  at: string;
+  month: string;
+  category: string;
+  categoryLabel: string;
+  wallet: string;
+  walletLabel: string;
+  pending?: boolean;
+};
 
 function ExpensePage() {
   return (
@@ -37,6 +51,7 @@ function ExpenseBody() {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<ExpenseRow | null>(null);
   const [filters, setFilters] = useState(false);
   const queryClient = useQueryClient();
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe() });
@@ -57,13 +72,23 @@ function ExpenseBody() {
     <div className="space-y-4">
       <PageToolbar
         title="Nhập chi"
-        hint="Danh sách chi phí trong tháng. Khoản mới chờ chủ duyệt, tiền vẫn đã chi."
+        hint="Danh sách chi phí trong tháng. Khoản mới chờ chủ duyệt, tiền vẫn đã chi. Sửa/xóa sẽ trừ bù ví người ghi chi."
         search={q}
         onSearch={setQ}
         searchPlaceholder="Tìm diễn giải"
         filterCount={(filter !== "all" ? 1 : 0) + 1}
         onFilter={() => setFilters(true)}
-        actions={<ToolbarButton label="Tạo khoản chi" icon={Plus} primary onClick={() => setOpen(true)} />}
+        actions={
+          <ToolbarButton
+            label="Tạo khoản chi"
+            icon={Plus}
+            primary
+            onClick={() => {
+              setEditing(null);
+              setOpen(true);
+            }}
+          />
+        }
       />
       <FilterSheet open={filters} onClose={() => setFilters(false)} title="Bộ lọc chi phí">
         <label className="text-sm font-semibold">
@@ -86,7 +111,11 @@ function ExpenseBody() {
       <ExpenseDialog
         open={open}
         payerName={me.data?.name ?? ""}
-        onOpenChange={setOpen}
+        initial={editing}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setEditing(null);
+        }}
         onSaved={async (nextMonth) => {
           setMonth(nextMonth);
           await refresh(nextMonth);
@@ -119,10 +148,18 @@ function ExpenseBody() {
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem
+                    onClick={() => {
+                      setEditing(row as ExpenseRow);
+                      setOpen(true);
+                    }}
+                  >
+                    Sửa
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
                     onClick={async () => {
                       try {
                         await removeExpense({ data: { id: row.id } });
-                        toast.success("Đã xóa chi phí");
+                        toast.success("Đã xóa chi phí — ví người ghi chi đã trừ bù");
                         await refresh();
                       } catch (error) {
                         toast.error((error as Error).message);
@@ -144,14 +181,17 @@ function ExpenseBody() {
 function ExpenseDialog({
   open,
   payerName,
+  initial,
   onOpenChange,
   onSaved,
 }: {
   open: boolean;
   payerName: string;
+  initial: ExpenseRow | null;
   onOpenChange: (open: boolean) => void;
   onSaved: (month: string) => Promise<void>;
 }) {
+  const editing = Boolean(initial);
   const [date, setDate] = useState(vnYmd());
   const [category, setCategory] = useState<ExpenseCategoryId>("vat_tu");
   const [wallet, setWallet] = useState<WalletId>("tien_mat");
@@ -160,25 +200,56 @@ function ExpenseDialog({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    if (initial) {
+      setDate(vnYmd(initial.at) || vnYmd());
+      setCategory((EXPENSE_CATEGORIES.some((item) => item.id === initial.category) ? initial.category : "khac") as ExpenseCategoryId);
+      setWallet(initial.wallet === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat");
+      setAmount(String(initial.amount));
+      setName(initial.name);
+      setNote(initial.note || "");
+    } else {
+      setDate(vnYmd());
+      setCategory("vat_tu");
+      setWallet("tien_mat");
+      setAmount("");
+      setName("");
+      setNote("");
+    }
+  }, [open, initial]);
+
   async function save() {
     setBusy(true);
     try {
-      await saveExpense({
-        data: {
-          month: date.slice(0, 7),
-          date,
-          name,
-          amount: Math.round(Number(amount)),
-          note,
-          category,
-          wallet,
-        },
-      });
+      if (editing && initial) {
+        await updateExpense({
+          data: {
+            id: initial.id,
+            date,
+            name,
+            amount: Math.round(Number(amount)),
+            note,
+            category,
+            wallet,
+          },
+        });
+        toast.success("Đã sửa khoản chi và cập nhật ví");
+      } else {
+        await saveExpense({
+          data: {
+            month: date.slice(0, 7),
+            date,
+            name,
+            amount: Math.round(Number(amount)),
+            note,
+            category,
+            wallet,
+          },
+        });
+        toast.success("Đã tạo khoản chi");
+      }
       const nextMonth = date.slice(0, 7);
-      setName("");
-      setAmount("");
-      setNote("");
-      toast.success("Đã tạo khoản chi");
       onOpenChange(false);
       await onSaved(nextMonth);
     } catch (error) {
@@ -192,9 +263,11 @@ function ExpenseDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Tạo khoản chi</DialogTitle>
+          <DialogTitle>{editing ? "Sửa khoản chi" : "Tạo khoản chi"}</DialogTitle>
         </DialogHeader>
-        <p className="text-sm text-muted-foreground">Trừ vào ví của {payerName || "bạn"}.</p>
+        <p className="text-sm text-muted-foreground">
+          {editing ? "Số/ví mới sẽ trừ bù ví người đã ghi chi." : `Trừ vào ví của ${payerName || "bạn"}.`}
+        </p>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-sm font-semibold">
             Ngày chi
@@ -229,7 +302,7 @@ function ExpenseDialog({
         </div>
         <DialogFooter>
           <Button className="min-h-11" disabled={busy} onClick={() => void save()}>
-            Tạo khoản chi
+            {editing ? "Lưu chỉnh sửa" : "Tạo khoản chi"}
           </Button>
         </DialogFooter>
       </DialogContent>

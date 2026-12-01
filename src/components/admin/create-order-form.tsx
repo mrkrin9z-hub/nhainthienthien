@@ -6,6 +6,7 @@ import { isMergedWoodAlias } from "@/domain/calc";
 import { normalizeShopChannels } from "@/domain/org-desk";
 import type { Channel } from "@/domain/types";
 import { createDeskOrder, getMe, getSkuOptions, loadSettings } from "@/lib/admin.functions";
+import { publicConfigQueryOptions } from "@/lib/catalog.functions";
 
 export function CreateOrderForm({
   onCreated,
@@ -21,6 +22,7 @@ export function CreateOrderForm({
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe() });
   const skus = useQuery({ queryKey: ["sku-options"], queryFn: () => getSkuOptions() });
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => loadSettings(), enabled: me.data?.role === "owner" });
+  const publicCfg = useQuery(publicConfigQueryOptions);
   const catalog = ((skus.data ?? []) as DeskSku[]).filter((sku) => !isMergedWoodAlias(sku));
   const channels = normalizeShopChannels(settings.data?.settings.shopChannels)
     .filter((row) => row.enabled)
@@ -34,7 +36,7 @@ export function CreateOrderForm({
         ...(shipSettings.shipLargeFreeFrom != null ? { largeFreeFrom: shipSettings.shipLargeFreeFrom } : {}),
         ...(shipSettings.shipLargeMinCm != null ? { largeMinCm: shipSettings.shipLargeMinCm } : {}),
       }
-    : null;
+    : publicCfg.data?.ship ?? null;
 
   return (
     <OrderDesk

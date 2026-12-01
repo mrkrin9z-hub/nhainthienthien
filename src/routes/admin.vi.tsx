@@ -77,11 +77,11 @@ function WalletBody() {
   const staffBank = holders.reduce((sum, holder) => sum + holder.chuyen_khoan, 0);
   const walletRows = [
     { id: "ket", name: "Két tiệm", sub: "Tiền mặt đã nộp", kind: "Ví cửa hàng", cash: tillCash, bank: 0 },
-    { id: "bank", name: "Tài khoản nhận", sub: "Chuyển khoản", kind: "Ví cửa hàng", cash: 0, bank: ledgerBank },
+    { id: "bank", name: "Tài khoản nhận", sub: "Tổng sổ chuyển khoản", kind: "Ví cửa hàng", cash: 0, bank: ledgerBank },
     ...holders.map((holder) => ({
       id: holder.staffId || holder.name,
       name: holder.name,
-      sub: "Người thu",
+      sub: "Người thu — CK là phân bổ, đã gồm trong Tài khoản nhận",
       kind: "Nhân viên",
       cash: holder.tien_mat,
       bank: holder.chuyen_khoan,
@@ -301,6 +301,9 @@ function WalletBody() {
                 </tbody>
               </table>
             </div>
+            <p className="border-t px-4 py-2 text-xs text-muted-foreground">
+              Cột chuyển khoản nhân viên là phân bổ theo người thu — không cộng thêm vào «Tài khoản nhận». Tổng tiền tiệm = tiền mặt sổ + chuyển khoản sổ.
+            </p>
           </section>
           <section className="grid gap-3 lg:grid-cols-2">
             <article className="rounded-md border bg-card p-4">

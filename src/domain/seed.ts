@@ -88,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   taskMenu20261023: true,
   mediaMenu20261117: true,
   homepageMenu20261124: true,
+  moneyMenu20261201: true,
   deskBom20261023: true,
   groupSupply20261024: true,
   inkMl20261024: true,

@@ -816,6 +816,35 @@ export const removeExpense = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const updateExpense = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        id: z.string().uuid(),
+        month: z.string().optional(),
+        name: z.string().min(1),
+        amount: z.number().positive().max(100_000_000),
+        note: z.string().optional().default(""),
+        category: z.enum(["mat_bang", "dien_nuoc", "vat_tu", "muc_in", "van_chuyen", "nhan_su", "sua_chua", "khac"]).optional(),
+        wallet: z.enum(["tien_mat", "chuyen_khoan"]).optional(),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    const { editExpense } = await import("@/server/service");
+    await editExpense(await actor(), {
+      id: data.id,
+      name: data.name,
+      amount: data.amount,
+      note: data.note,
+      ...(data.category !== undefined ? { category: data.category } : {}),
+      ...(data.wallet !== undefined ? { wallet: data.wallet } : {}),
+      ...(data.date !== undefined ? { date: data.date } : {}),
+    });
+    return { ok: true };
+  });
+
 export const approveExpense = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
   .handler(async ({ data }) => {

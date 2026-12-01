@@ -246,6 +246,7 @@ function OrderPage() {
             note: orderNote,
             fulfillment,
             address,
+            customerShip: fulfillment === "delivery" ? ship.fee : null,
             idempotencyKey: idempotencyKey.current,
             items: selected.map((s) => ({ variantId: s.id, quantity: s.quantity })),
           },

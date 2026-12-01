@@ -39,6 +39,7 @@ export const AUDIT_ACTIONS: { action: string; label: string }[] = [
   { action: "punch.edit", label: "Sửa giờ công" },
   { action: "cost.fixed", label: "Chi phí cố định" },
   { action: "cost.expense", label: "Chi phí" },
+  { action: "cost.expense.edit", label: "Sửa chi phí" },
   { action: "wallet.adjust", label: "Điều chỉnh ví" },
   { action: "cash.handover", label: "Nộp tiền mặt" },
   { action: "settings.update", label: "Cài đặt" },
@@ -261,6 +262,8 @@ function detailOf(item: Pick<Audit, "action" | "entity" | "before" | "after">, s
     case "cost.expense":
       if (!after) return `xóa chi phí ${text(before?.name)}: ${dong(before?.amount)}`;
       return `ghi chi phí ${text(after.name)}: ${dong(after.amount)}${walletBit(after.wallet)}`;
+    case "cost.expense.edit":
+      return `sửa chi phí ${text(after?.name) || text(before?.name)}: ${dong(before?.amount)} → ${dong(after?.amount)}${walletBit(after?.wallet)}`;
     case "wallet.adjust":
       return `điều chỉnh ví ${walletName(after?.wallet)}: ${dong(after?.amount)}${after?.note ? ` (${text(after.note)})` : ""}`;
     case "cash.handover":

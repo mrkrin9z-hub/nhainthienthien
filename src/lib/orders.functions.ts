@@ -7,6 +7,7 @@ const createOrderSchema = z.object({
   note: z.string().trim().max(1000).optional().default(""),
   fulfillment: z.enum(["pickup", "delivery"]),
   address: z.string().trim().max(300).optional().default(""),
+  customerShip: z.number().int().min(0).max(100_000_000).nullable().optional(),
   idempotencyKey: z.string().min(8).max(80),
   items: z
     .array(z.object({ variantId: z.string().min(2).max(40), quantity: z.number().int().min(1).max(500) }))
@@ -38,6 +39,7 @@ export const createOrder = createServerFn({ method: "POST" })
       note: data.note,
       fulfillment: data.fulfillment,
       address: data.address,
+      customerShip: data.fulfillment === "pickup" ? null : (data.customerShip ?? null),
       idempotencyKey: data.idempotencyKey,
       items: data.items.map((item) => ({ skuId: item.variantId, quantity: item.quantity })),
     });

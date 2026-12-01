@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { formatMaybe } from "@/lib/brand";
 import { DeleteOrderDialog } from "@/components/admin/delete-order-dialog";
 import { changeStatus, deleteDeposit, getMe, getOrderDetail, getSkuOptions, loadSettings, markApproval, orderUploadLink, recordDeposit, reviseOrder, saveNote, savePackCheck, saveReprint, setPrintChoice, storeShipping, updateDeposit } from "@/lib/admin.functions";
+import { publicConfigQueryOptions } from "@/lib/catalog.functions";
 import { isMergedWoodAlias } from "@/domain/calc";
 import { isMarketplace, listStatusChoices, type PaymentMethod } from "@/domain/order-desk";
 import { marketplaceEditLocked } from "@/domain/order-edit";
@@ -67,6 +68,7 @@ function OrderDetailPage() {
   const [savingFiles, setSavingFiles] = useState(false);
   const skus = useQuery({ queryKey: ["sku-options"], queryFn: () => getSkuOptions(), enabled: me.data?.role !== "production" });
   const settings = useQuery({ queryKey: ["settings"], queryFn: () => loadSettings(), enabled: me.data?.role === "owner" });
+  const publicCfg = useQuery(publicConfigQueryOptions);
   const data = order.data;
   const role = me.data?.role;
   const closed = data?.status === "huy" || data?.status === "xong";
@@ -79,7 +81,7 @@ function OrderDetailPage() {
         ...(shipSettings.shipLargeFreeFrom != null ? { largeFreeFrom: shipSettings.shipLargeFreeFrom } : {}),
         ...(shipSettings.shipLargeMinCm != null ? { largeMinCm: shipSettings.shipLargeMinCm } : {}),
       }
-    : null;
+    : publicCfg.data?.ship ?? null;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["order", code] });
@@ -224,13 +226,13 @@ function OrderDetailPage() {
             owner={role === "owner"}
             orderCode={data.code}
             statusLabel={statusOptionLabel(data.shipMode, currentStatus)}
-            fieldsLocked={marketplaceEditLocked(data.channel)}
-            itemsLocked={marketplaceEditLocked(data.channel) || data.status === "xong" || data.status === "huy"}
+            fieldsLocked={marketplaceEditLocked(data.channel) || closed}
+            itemsLocked={marketplaceEditLocked(data.channel) || closed}
             lockNote={
               marketplaceEditLocked(data.channel)
                 ? "Đơn TikTok hoặc Shopee lấy từ sàn. Khách, sản phẩm, giá và thu tiền bị khóa."
-                : data.status === "xong" || data.status === "huy"
-                  ? "Đơn đã hủy hoặc đã xong. Đổi trạng thái ở select phía trên rồi mới sửa sản phẩm."
+                : closed
+                  ? "Đơn đã hủy hoặc đã xong. Đổi trạng thái ở select phía trên rồi mới sửa."
                   : data.printDeducted || data.packDeducted
                     ? "Đơn đã trừ kho — thêm/sửa sản phẩm sẽ hoàn kho dòng cũ rồi trừ lại theo dòng mới."
                     : ""

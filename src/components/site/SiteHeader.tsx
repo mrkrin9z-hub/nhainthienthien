@@ -106,7 +106,7 @@ export function SiteHeader({ back, title, hideTabs, query }: { back?: boolean; t
           ))}
         </div>
         <div className="mx-auto hidden h-8 max-w-6xl items-center justify-between px-6 text-xs md:flex">
-          <span className="opacity-85">{BRAND.address}</span>
+          <span className="opacity-85">{config.data?.address?.trim() || BRAND.address}</span>
           <nav className="flex min-w-0 items-center gap-3 overflow-x-auto lg:gap-5">
             {socials.map((item) => (
               <a

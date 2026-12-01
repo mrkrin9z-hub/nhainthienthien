@@ -178,7 +178,7 @@ function HomePage() {
         </section>
 
         <div className="mt-3">
-          <ShopInfoBlock hours={config.data?.hours} phone={phone} zalo={zalo} />
+          <ShopInfoBlock hours={config.data?.hours} phone={phone} zalo={zalo} address={config.data?.address} />
         </div>
 
         <ShopMapBlock address={config.data?.address} mapsUrl={config.data?.mapsUrl} hours={config.data?.hours} />

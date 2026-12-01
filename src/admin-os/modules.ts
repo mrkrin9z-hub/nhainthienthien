@@ -67,6 +67,8 @@ export const ADMIN_MODULE_GROUPS: AdminModuleGroup[] = [
       { to: "/admin/vi", label: "Ví tiền", roles: ["owner", "sale"], managePath: "/manage/wallet", mode: "live" },
       { to: "/admin/chi-phi", label: "Nhập chi", roles: ["owner", "sale"], managePath: "/manage/expenses", mode: "live" },
       { to: "/admin/chuyen-nop", label: "Chuyển nộp", roles: ["owner", "sale"], mode: "live" },
+      { to: "/admin/duyet-chi", label: "Duyệt chi", roles: ["owner"], mode: "live" },
+      { to: "/admin/cong-no", label: "Công nợ", roles: ["owner", "sale"], mode: "live" },
     ],
   },
   {
