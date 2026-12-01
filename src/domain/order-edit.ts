@@ -3,14 +3,17 @@ export function marketplaceEditLocked(channel: string): boolean {
   return channel === "tiktok" || channel === "shopee";
 }
 
-/** Đơn đã khóa hoặc đã trừ kho thì không cho đổi sản phẩm. */
+/**
+ * Đơn hủy/xong phải mở lại trước khi sửa.
+ * Đã trừ kho vẫn cho đổi sản phẩm: server hoàn kho theo dòng cũ rồi trừ lại theo dòng mới.
+ */
 export function orderRevisionBlock(
   order: { status: string; printDeducted: boolean; packDeducted: boolean },
-  changingItems: boolean,
+  _changingItems: boolean,
 ): string | null {
+  void order.printDeducted;
+  void order.packDeducted;
+  void _changingItems;
   if (order.status === "huy" || order.status === "xong") return "Mở lại đơn trước khi sửa.";
-  if (changingItems && (order.printDeducted || order.packDeducted)) {
-    return "Đơn đã trừ kho. Lùi về trước bước In rồi mới sửa sản phẩm.";
-  }
   return null;
 }

@@ -17,7 +17,7 @@ import { MoneyInput } from "@/components/ui/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { formatMaybe } from "@/lib/brand";
 import { DeleteOrderDialog } from "@/components/admin/delete-order-dialog";
-import { changeStatus, getMe, getOrderDetail, getSkuOptions, markApproval, orderUploadLink, recordDeposit, reviseOrder, saveNote, savePackCheck, saveReprint, setPrintChoice, storeShipping } from "@/lib/admin.functions";
+import { changeStatus, deleteDeposit, getMe, getOrderDetail, getSkuOptions, loadSettings, markApproval, orderUploadLink, recordDeposit, reviseOrder, saveNote, savePackCheck, saveReprint, setPrintChoice, storeShipping, updateDeposit } from "@/lib/admin.functions";
 import { isMergedWoodAlias } from "@/domain/calc";
 import { isMarketplace, listStatusChoices, type PaymentMethod } from "@/domain/order-desk";
 import { marketplaceEditLocked } from "@/domain/order-edit";
@@ -66,9 +66,20 @@ function OrderDetailPage() {
   const [openFile, setOpenFile] = useState<string | null>(null);
   const [savingFiles, setSavingFiles] = useState(false);
   const skus = useQuery({ queryKey: ["sku-options"], queryFn: () => getSkuOptions(), enabled: me.data?.role !== "production" });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => loadSettings(), enabled: me.data?.role === "owner" });
   const data = order.data;
   const role = me.data?.role;
   const closed = data?.status === "huy" || data?.status === "xong";
+  const shipSettings = settings.data?.settings;
+  const shipPolicy = shipSettings
+    ? {
+        ...(shipSettings.shipSmallFee != null ? { smallFee: shipSettings.shipSmallFee } : {}),
+        ...(shipSettings.shipLargeFee != null ? { largeFee: shipSettings.shipLargeFee } : {}),
+        ...(shipSettings.shipSmallFreeFrom != null ? { smallFreeFrom: shipSettings.shipSmallFreeFrom } : {}),
+        ...(shipSettings.shipLargeFreeFrom != null ? { largeFreeFrom: shipSettings.shipLargeFreeFrom } : {}),
+        ...(shipSettings.shipLargeMinCm != null ? { largeMinCm: shipSettings.shipLargeMinCm } : {}),
+      }
+    : null;
 
   async function refresh() {
     await queryClient.invalidateQueries({ queryKey: ["order", code] });
@@ -214,20 +225,31 @@ function OrderDetailPage() {
             orderCode={data.code}
             statusLabel={statusOptionLabel(data.shipMode, currentStatus)}
             fieldsLocked={marketplaceEditLocked(data.channel)}
-            itemsLocked={marketplaceEditLocked(data.channel) || data.printDeducted || data.packDeducted || data.status === "xong" || data.status === "huy"}
+            itemsLocked={marketplaceEditLocked(data.channel) || data.status === "xong" || data.status === "huy"}
             lockNote={
               marketplaceEditLocked(data.channel)
                 ? "Đơn TikTok hoặc Shopee lấy từ sàn. Khách, sản phẩm, giá và thu tiền bị khóa."
                 : data.status === "xong" || data.status === "huy"
                   ? "Đơn đã hủy hoặc đã xong. Đổi trạng thái ở select phía trên rồi mới sửa sản phẩm."
                   : data.printDeducted || data.packDeducted
-                    ? "Đơn đã trừ kho. Lùi về trước bước In rồi mới sửa sản phẩm."
+                    ? "Đơn đã trừ kho — thêm/sửa sản phẩm sẽ hoàn kho dòng cũ rồi trừ lại theo dòng mới."
                     : ""
             }
             catalog={((skus.data ?? []) as DeskSku[]).filter((sku) => !isMergedWoodAlias(sku) || data.items.some((item) => item.skuId === sku.id))}
+            shipPolicy={shipPolicy}
             paidSoFar={data.depositPaid ?? 0}
             payments={data.payments ?? []}
             transfer={data.transfer?.image ? data.transfer : null}
+            onUpdatePayment={async (payment) => {
+              await updateDeposit({
+                data: { orderId: data.id, paymentId: payment.id, amount: payment.amount, method: payment.method },
+              });
+              await refresh();
+            }}
+            onDeletePayment={async (paymentId) => {
+              await deleteDeposit({ data: { orderId: data.id, paymentId } });
+              await refresh();
+            }}
             initial={{
               channel: data.channel,
               fullName: data.customerName,

@@ -20,11 +20,21 @@ export function CreateOrderForm({
 }) {
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe() });
   const skus = useQuery({ queryKey: ["sku-options"], queryFn: () => getSkuOptions() });
-  const settings = useQuery({ queryKey: ["settings"], queryFn: () => loadSettings() });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: () => loadSettings(), enabled: me.data?.role === "owner" });
   const catalog = ((skus.data ?? []) as DeskSku[]).filter((sku) => !isMergedWoodAlias(sku));
   const channels = normalizeShopChannels(settings.data?.settings.shopChannels)
     .filter((row) => row.enabled)
     .filter((row) => me.data?.role === "owner" || row.id !== "mo_home");
+  const shipSettings = settings.data?.settings;
+  const shipPolicy = shipSettings
+    ? {
+        ...(shipSettings.shipSmallFee != null ? { smallFee: shipSettings.shipSmallFee } : {}),
+        ...(shipSettings.shipLargeFee != null ? { largeFee: shipSettings.shipLargeFee } : {}),
+        ...(shipSettings.shipSmallFreeFrom != null ? { smallFreeFrom: shipSettings.shipSmallFreeFrom } : {}),
+        ...(shipSettings.shipLargeFreeFrom != null ? { largeFreeFrom: shipSettings.shipLargeFreeFrom } : {}),
+        ...(shipSettings.shipLargeMinCm != null ? { largeMinCm: shipSettings.shipLargeMinCm } : {}),
+      }
+    : null;
 
   return (
     <OrderDesk
@@ -36,6 +46,7 @@ export function CreateOrderForm({
       itemsLocked={false}
       lockNote={albumId ? "Ảnh từ album sẽ gắn vào mục Hình ảnh của đơn khi lưu." : ""}
       catalog={catalog}
+      shipPolicy={shipPolicy}
       channelOptions={channels.length ? channels : undefined}
       paidSoFar={0}
       initial={{

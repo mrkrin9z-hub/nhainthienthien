@@ -96,7 +96,7 @@ import { splitLegacyProductGroups } from "@/domain/catalog-split";
 import { resolveSiteContent } from "@/domain/site-content";
 import { hashPassword, recalcBoms, verifyPassword } from "@/domain/seed";
 import { generateTotpSecret, otpauthUri, verifyTotp } from "@/domain/totp";
-import { syncOrderStock } from "@/domain/stock";
+import { resyncOrderStockForItems, syncOrderStock } from "@/domain/stock";
 import { DEFAULT_ROLE_MODULES, defaultNotifyPrefs, defaultSePay, modulesForStoredRole, sortBySortThenName } from "@/domain/org-desk";
 import {
   accountsMatchShop,
@@ -145,7 +145,7 @@ import type {
 import { CHANNEL_LABEL, CHANNELS, MESSAGE_TEMPLATE_KINDS, PUBLIC_PRICE_CHANNEL, ROLE_LABEL, STATUS_LABEL } from "@/domain/types";
 import { kpiForActor, saleKpi } from "@/domain/kpi";
 import { businessReport } from "@/domain/report";
-import { appendCollection, buildLedger, categoryLabel, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, remainOf, walletCards, walletLabel, EXPENSE_CATEGORIES, type CashOrder } from "@/domain/money";
+import { appendCollection, buildLedger, categoryLabel, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, remainOf, removeCollection, updateCollection, walletCards, walletLabel, EXPENSE_CATEGORIES, type CashOrder } from "@/domain/money";
 import { buildDashboard, customerName, extraTotal, fixedRows, inventoryView, navCounts, orderDetail, orderSummary } from "@/domain/views";
 import { getRequest } from "@tanstack/react-start/server";
 
@@ -402,6 +402,13 @@ export async function publicConfig() {
     mapsUrl: site.mapsUrl,
     commitments: site.commitments,
     maxPhotoBytes: await photoByteLimit(),
+    ship: {
+      smallFee: state.settings.shipSmallFee ?? 25_000,
+      largeFee: state.settings.shipLargeFee ?? 30_000,
+      smallFreeFrom: state.settings.shipSmallFreeFrom ?? 300_000,
+      largeFreeFrom: state.settings.shipLargeFreeFrom ?? 450_000,
+      largeMinCm: state.settings.shipLargeMinCm ?? 75,
+    },
   };
 }
 
@@ -1751,6 +1758,7 @@ export async function reviseOrder(
     if (input.paymentMethod !== undefined) order.paymentMethod = input.paymentMethod || "";
     if (input.designFileUrl !== undefined) order.designFileUrl = input.designFileUrl?.trim() || null;
     if (input.items) {
+      const needStockResync = order.printDeducted || order.packDeducted;
       const items = input.items.map((item) => {
         const sku = skuOrThrow(state, item.skuId);
         const group = state.groups.find((row) => row.id === sku.groupId);
@@ -1789,6 +1797,7 @@ export async function reviseOrder(
       order.subtotal = totals.subtotal;
       order.total = totals.total;
       refreshDeposit(state, order);
+      if (needStockResync) resyncOrderStockForItems(state, order, actor.id);
     }
     order.updatedAt = nowIso();
     const after = order.items.map((item) => `${item.quantity}× ${item.skuCode}`).join(", ");
@@ -1962,6 +1971,71 @@ export async function addDeposit(actor: Actor, input: { orderId: string; amount:
     order.depositBy = next.depositBy;
     order.updatedAt = nowIso();
     audit(state, actor.id, "order.deposit", order.id, { depositPaid: before }, { depositPaid: order.depositPaid, method: input.method });
+  });
+}
+
+function paymentBackfillId(orderId: string, paymentId: string) {
+  return paymentId === `legacy-${orderId}` ? paymentId : nid();
+}
+
+/** Sửa lần thanh toán. Ví người thu đổi theo số mới (balances đọc từ payments). */
+export async function editDeposit(
+  actor: Actor,
+  input: { orderId: string; paymentId: string; amount: number; method: string },
+) {
+  assertRole(actor, ["owner", "sale"]);
+  if (!Number.isFinite(input.amount) || input.amount <= 0) throw new Error("Số tiền chưa đúng.");
+  await mutate(async (state) => {
+    const order = state.orders.find((item) => item.id === input.orderId);
+    if (!order) throw new Error("Không tìm thấy đơn.");
+    if (marketplaceEditLocked(order.channel)) throw new Error("Đơn TikTok hoặc Shopee không thu tiền trên web.");
+    if (order.status === "huy") throw new Error("Đơn đã hủy, không sửa thanh toán.");
+    const before = order.depositPaid;
+    const next = updateCollection(
+      order,
+      input.paymentId,
+      { amount: Math.round(input.amount), method: input.method.trim() || "Tiền mặt" },
+      paymentBackfillId(order.id, input.paymentId),
+    );
+    order.payments = next.payments;
+    order.depositPaid = next.depositPaid;
+    order.depositMethod = next.depositMethod;
+    order.depositBy = next.depositBy;
+    order.updatedAt = nowIso();
+    audit(
+      state,
+      actor.id,
+      "order.deposit.edit",
+      order.id,
+      { depositPaid: before, paymentId: input.paymentId },
+      { depositPaid: order.depositPaid, paymentId: input.paymentId, amount: Math.round(input.amount), method: input.method },
+    );
+  });
+}
+
+/** Xóa lần thanh toán. Ví người thu bị trừ bù số đã ghi. */
+export async function deleteDeposit(actor: Actor, input: { orderId: string; paymentId: string }) {
+  assertRole(actor, ["owner", "sale"]);
+  await mutate(async (state) => {
+    const order = state.orders.find((item) => item.id === input.orderId);
+    if (!order) throw new Error("Không tìm thấy đơn.");
+    if (marketplaceEditLocked(order.channel)) throw new Error("Đơn TikTok hoặc Shopee không thu tiền trên web.");
+    if (order.status === "huy") throw new Error("Đơn đã hủy, không xóa thanh toán.");
+    const before = order.depositPaid;
+    const next = removeCollection(order, input.paymentId, paymentBackfillId(order.id, input.paymentId));
+    order.payments = next.payments;
+    order.depositPaid = next.depositPaid;
+    order.depositMethod = next.depositMethod;
+    order.depositBy = next.depositBy;
+    order.updatedAt = nowIso();
+    audit(
+      state,
+      actor.id,
+      "order.deposit.delete",
+      order.id,
+      { depositPaid: before, paymentId: input.paymentId },
+      { depositPaid: order.depositPaid, paymentId: input.paymentId },
+    );
   });
 }
 
@@ -3362,6 +3436,11 @@ const SETTING_NUMBERS = [
   "fileRetentionDays",
   "videoRetentionDays",
   "rentFromJune2027",
+  "shipSmallFee",
+  "shipLargeFee",
+  "shipSmallFreeFrom",
+  "shipLargeFreeFrom",
+  "shipLargeMinCm",
   "repeatCustomerOrders",
   "remindAfterDays",
 ] as const;
@@ -3823,6 +3902,8 @@ export async function skuOptions(actor: Actor) {
         label: `${sku.code} · ${group?.name ?? ""} · ${sku.name}`,
         groupId: sku.groupId,
         size: sku.size,
+        widthCm: sku.widthCm ?? null,
+        heightCm: sku.heightCm ?? null,
         soldOn: sku.soldOn ?? (["tai_tiem", "facebook", "tiktok", "shopee"] as Channel[]),
         prices,
         minTotals,

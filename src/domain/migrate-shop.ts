@@ -219,6 +219,7 @@ export function applyStoreMigrations(state: Migratable): boolean {
   // Media menu cần roleModules — gắn sau khi đảm bảo bộ sưu tập tổ chức đã có.
   if (grantMediaMenu(state)) changed = true;
   if (grantHomepageMenu(state)) changed = true;
+  if (grantMoneyMenu(state)) changed = true;
   if (ensureMoHome(state)) changed = true;
   if (ensureWaste(state as Parameters<typeof ensureWaste>[0])) changed = true;
   if (applyTiktokPrices(state)) changed = true;
@@ -496,5 +497,24 @@ function grantHomepageMenu(state: Migratable): boolean {
     }
   }
   settings.homepageMenu20261124 = true;
+  return true;
+}
+
+const MONEY_MENU_LINKS: Record<string, string[]> = {
+  owner: ["/admin/vi", "/admin/chi-phi", "/admin/chuyen-nop", "/admin/duyet-chi", "/admin/cong-no"],
+  sale: ["/admin/vi", "/admin/chi-phi", "/admin/chuyen-nop", "/admin/cong-no"],
+};
+
+/** Sổ cũ chưa có Ví / Nhập chi / Chuyển nộp trong roleModules → menu ẩn thu chi. */
+function grantMoneyMenu(state: Migratable): boolean {
+  const settings = state.settings as Settings;
+  if (settings.moneyMenu20261201) return false;
+  if (!state.roleModules?.length) return false;
+  for (const row of state.roleModules) {
+    for (const path of MONEY_MENU_LINKS[row.role] ?? []) {
+      if (!row.modules.includes(path)) row.modules.push(path);
+    }
+  }
+  settings.moneyMenu20261201 = true;
   return true;
 }

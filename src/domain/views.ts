@@ -392,23 +392,37 @@ export function orderDetail(state: ShopState, order: Order, role: Role) {
     })),
     files: files.filter((file) => !file.deletedAt),
     payments: showMoney
-      ? depositEvents({
-          id: order.id,
-          code: order.code,
-          customerName: "",
-          status: order.status,
-          total: order.total,
-          depositPaid: order.depositPaid,
-          depositMethod: order.depositMethod,
-          depositBy: order.depositBy,
-          createdAt: order.createdAt,
-          ...(order.payments ? { payments: order.payments } : {}),
-        }).map((payment) => ({
-          at: payment.at,
-          amount: payment.amount,
-          method: payment.method,
-          byName: state.staff.find((person) => person.id === payment.by)?.name ?? "",
-        }))
+      ? (() => {
+          const stored = order.payments ?? [];
+          if (stored.length > 0) {
+            return stored
+              .filter((payment) => payment.amount > 0)
+              .map((payment) => ({
+                id: payment.id,
+                at: payment.at,
+                amount: payment.amount,
+                method: payment.method,
+                byName: state.staff.find((person) => person.id === payment.by)?.name ?? "",
+              }));
+          }
+          return depositEvents({
+            id: order.id,
+            code: order.code,
+            customerName: "",
+            status: order.status,
+            total: order.total,
+            depositPaid: order.depositPaid,
+            depositMethod: order.depositMethod,
+            depositBy: order.depositBy,
+            createdAt: order.createdAt,
+          }).map((payment) => ({
+            id: `legacy-${order.id}`,
+            at: payment.at,
+            amount: payment.amount,
+            method: payment.method,
+            byName: state.staff.find((person) => person.id === payment.by)?.name ?? "",
+          }));
+        })()
       : [],
     transfer: (() => {
       if (!showMoney || order.channel === "tiktok" || order.channel === "shopee" || !state.settings.bank || order.total === null) return null;

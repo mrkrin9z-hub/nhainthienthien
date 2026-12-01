@@ -15,6 +15,8 @@ test("phí ship dự kiến theo chính sách 13/11", () => {
   assert.equal(shipEstimate([{ width: 60, height: 90, amount: 450_000 }], "delivery").fee, 0);
   // 40×60 vẫn là hàng nhỏ (25k, freeship 300k)
   assert.equal(shipEstimate([{ width: 40, height: 60, amount: 149_000 }], "delivery").fee, 25_000);
+  assert.equal(shipEstimate(small, "delivery", { smallFee: 20_000, smallFreeFrom: 200_000 }).fee, 20_000);
+  assert.equal(shipEstimate([{ width: 13, height: 18, amount: 200_000 }], "delivery", { smallFee: 20_000, smallFreeFrom: 200_000 }).fee, 0);
 });
 
 test("cọc 50% khi từ 300k hoặc có ảnh từ 40×60", () => {

@@ -83,6 +83,11 @@ const OPS_KEYS = [
   "rentFromJune2027",
   "repeatCustomerOrders",
   "remindAfterDays",
+  "shipSmallFee",
+  "shipLargeFee",
+  "shipSmallFreeFrom",
+  "shipLargeFreeFrom",
+  "shipLargeMinCm",
 ] as const;
 
 const NUMBER_FIELDS: { key: string; label: string; nullable?: boolean }[] = [
@@ -127,6 +132,11 @@ const NUMBER_FIELDS: { key: string; label: string; nullable?: boolean }[] = [
   { key: "rentFromJune2027", label: "Mặt bằng từ T6/2027" },
   { key: "repeatCustomerOrders", label: "Khách quay lại từ số đơn" },
   { key: "remindAfterDays", label: "Nhắc khi đơn cuối cách đây (ngày)" },
+  { key: "shipSmallFee", label: "Phí ship hàng nhỏ (đồng)" },
+  { key: "shipLargeFee", label: "Phí ship hàng lớn (đồng)" },
+  { key: "shipSmallFreeFrom", label: "Freeship hàng nhỏ từ (đồng)" },
+  { key: "shipLargeFreeFrom", label: "Freeship hàng lớn từ (đồng)" },
+  { key: "shipLargeMinCm", label: "Hàng lớn từ cạnh (cm)" },
 ];
 
 const ICONS: Record<SettingsHubCard["icon"], typeof Store> = {
@@ -273,7 +283,7 @@ function SettingsBody() {
         <div className="space-y-4">
           <NumberGroup
             title="Vận hành"
-            hint="Cọc, hòa vốn, định mức kho và nhắc khách. Chi phí cố định từng tháng sửa ở Báo cáo."
+            hint="Cọc, phí ship / freeship web & bán hàng, hòa vốn, định mức kho và nhắc khách. Chi phí cố định từng tháng sửa ở Báo cáo."
             keys={OPS_KEYS}
             values={values}
             onSave={async (next) => {

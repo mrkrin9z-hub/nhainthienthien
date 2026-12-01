@@ -287,6 +287,33 @@ export const recordDeposit = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+export const updateDeposit = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) =>
+    z
+      .object({
+        orderId: z.string().uuid(),
+        paymentId: z.string().min(1),
+        amount: z.number().positive().max(100_000_000),
+        method: z.string().min(1).max(80),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    const { editDeposit } = await import("@/server/service");
+    await editDeposit(await actor(), data);
+    return { ok: true };
+  });
+
+export const deleteDeposit = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) =>
+    z.object({ orderId: z.string().uuid(), paymentId: z.string().min(1) }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    const { deleteDeposit: remove } = await import("@/server/service");
+    await remove(await actor(), data);
+    return { ok: true };
+  });
+
 export const saveNote = createServerFn({ method: "POST" })
   .inputValidator((data: unknown) => z.object({ orderId: z.string().uuid(), note: z.string() }).parse(data))
   .handler(async ({ data }) => {

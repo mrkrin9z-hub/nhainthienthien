@@ -48,7 +48,7 @@ export const SETTINGS_HUB_GROUPS: SettingsHubGroup[] = [
       {
         id: "van-hanh",
         title: "Số liệu vận hành",
-        blurb: "Cọc đơn, hòa vốn, định mức kho, giữ ảnh, nhắc khách.",
+        blurb: "Cọc đơn, phí ship / freeship, hòa vốn, định mức kho, giữ ảnh, nhắc khách.",
         to: "/admin/cai-dat",
         search: { m: "van-hanh" },
         icon: "ops",

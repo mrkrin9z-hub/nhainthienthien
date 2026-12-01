@@ -175,7 +175,7 @@ function OrderPage() {
     height: r.variant.height,
     amount: lineAmount(r.unitPrice, r.quantity, r.variant.min_total) ?? r.unitPrice * r.quantity,
   }));
-  const ship = shipEstimate(shipLines, fulfillment);
+  const ship = shipEstimate(shipLines, fulfillment, config.ship);
   const shipGap = freeshipRemain(subtotal, ship.freeFrom);
   const deposit = needsDeposit(shipLines);
   const total = subtotal + ship.fee;

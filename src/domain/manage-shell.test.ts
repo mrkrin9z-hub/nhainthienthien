@@ -6,9 +6,23 @@ import { ADMIN_MODULE_GROUPS, MANAGE_SKIP, modulesForRole } from "../admin-os/mo
 import { applyStoreMigrations } from "./migrate-shop.ts";
 import type { RoleModules, Settings } from "./types.ts";
 
-test("menu phẳng có Hình ảnh và Media mở rộng trên slide", () => {
+test("menu phẳng có Hình ảnh, Media, Web và Thu chi trên slide", () => {
   const titles = ADMIN_MODULE_GROUPS.map((group) => group.title);
-  assert.deepEqual(titles, ["Tổng quan", "Đơn hàng", "Hình ảnh", "Media", "Sản xuất", "Sản phẩm", "Kho vật tư", "Thống kê báo cáo", "Thống kê khách hàng", "Nhân sự", "Cài đặt"]);
+  assert.deepEqual(titles, [
+    "Tổng quan",
+    "Đơn hàng",
+    "Hình ảnh",
+    "Media",
+    "Sản xuất",
+    "Sản phẩm",
+    "Web",
+    "Kho vật tư",
+    "Thu chi",
+    "Thống kê báo cáo",
+    "Thống kê khách hàng",
+    "Nhân sự",
+    "Cài đặt",
+  ]);
   const media = ADMIN_MODULE_GROUPS.find((group) => group.title === "Media");
   assert.ok(media);
   assert.deepEqual(
@@ -23,6 +37,10 @@ test("menu phẳng có Hình ảnh và Media mở rộng trên slide", () => {
   const paths = ADMIN_MODULE_GROUPS.flatMap((group) => group.items).map((item) => item.to);
   assert.equal(paths.includes("/admin/in-don"), false);
   assert.equal(paths.includes("/admin/giao-hang"), false);
+  assert.equal(paths.includes("/admin/vi"), true);
+  assert.equal(paths.includes("/admin/chi-phi"), true);
+  assert.equal(paths.includes("/admin/trang-chu"), true);
+  assert.equal(paths.includes("/admin/anh"), true);
   assert.deepEqual([...MANAGE_SKIP].sort(), ["/manage/garments", "/manage/tools"].sort());
 });
 
@@ -42,11 +60,11 @@ test("không còn bridge StudioBase; menu không kéo trang phụ", () => {
     "/admin/chat",
     "/admin/lich",
     "/admin/in-don",
-    "/admin/chuyen-nop",
     "/admin/duyet-chi",
   ]) {
     assert.equal(paths.includes(hidden), false, hidden);
   }
+  assert.equal(paths.includes("/admin/chuyen-nop"), true);
   assert.deepEqual(STUDIO_BRIDGES, {});
   const modes = ADMIN_MODULE_GROUPS.flatMap((g) => g.items).map((i) => i.mode);
   assert.ok(modes.every((mode) => mode === "live" || mode === undefined));
@@ -55,14 +73,29 @@ test("không còn bridge StudioBase; menu không kéo trang phụ", () => {
 
 test("modulesForRole tôn trọng role và danh sách allowed", () => {
   const sale = modulesForRole("sale").flatMap((g) => g.items).map((i) => i.label);
-  assert.deepEqual(sale, ["Tổng quan", "Đơn hàng", "Hình ảnh", "Kho source", "Feedback", "Quản lý sản phẩm", "Kho vật tư", "Thống kê khách hàng", "Nhân sự"]);
+  assert.deepEqual(sale, [
+    "Tổng quan",
+    "Đơn hàng",
+    "Hình ảnh",
+    "Kho source",
+    "Feedback",
+    "Quản lý sản phẩm",
+    "Trang chủ",
+    "Ảnh sản phẩm",
+    "Kho vật tư",
+    "Ví tiền",
+    "Nhập chi",
+    "Chuyển nộp",
+    "Thống kê khách hàng",
+    "Nhân sự",
+  ]);
   const production = modulesForRole("production").flatMap((g) => g.items).map((i) => i.label);
   assert.deepEqual(production, ["Tổng quan", "Đơn hàng", "Hình ảnh", "Kho source", "Sản xuất", "Kho vật tư", "Nhân sự"]);
   const trimmed = modulesForRole("sale", ["/admin/don-hang", "/admin/san-pham"]).flatMap((g) => g.items).map((i) => i.to);
   assert.deepEqual(trimmed, ["/admin/don-hang", "/admin/san-pham"]);
 });
 
-test("owner thấy đủ mục kể cả Hình ảnh và Feedback; không thấy SePay, gói hay chat trên menu", () => {
+test("owner thấy đủ mục kể cả Hình ảnh, Feedback, Web và Thu chi; không thấy SePay, gói hay chat trên menu", () => {
   const owner = modulesForRole("owner").flatMap((group) => group.items).map((item) => item.to);
   assert.deepEqual(owner, [
     "/admin",
@@ -72,7 +105,12 @@ test("owner thấy đủ mục kể cả Hình ảnh và Feedback; không thấy
     "/admin/feedback-gia",
     "/admin/san-xuat",
     "/admin/san-pham",
+    "/admin/trang-chu",
+    "/admin/anh",
     "/admin/kho",
+    "/admin/vi",
+    "/admin/chi-phi",
+    "/admin/chuyen-nop",
     "/admin/bao-cao",
     "/admin/khach",
     "/admin/viec",
