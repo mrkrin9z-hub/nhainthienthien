@@ -28,16 +28,6 @@ export function tabsFor(pathname: string, search: Record<string, unknown>, role:
     ];
     return stock;
   }
-  if (role === "owner" && ["/admin/cai-dat", "/admin/nhan-vien", "/admin/nhom-quyen", "/admin/ket-noi"].some((path) => onPath(pathname, path))) {
-    return [
-      { key: "ch", to: "/admin/cai-dat", label: "Cửa hàng", search: { m: "cua-hang" }, active: onPath(pathname, "/admin/cai-dat") && panel === "cua-hang" },
-      { key: "von", to: "/admin/cai-dat", label: "Giá vốn", search: { m: "chi-phi" }, active: onPath(pathname, "/admin/cai-dat") && panel === "chi-phi" },
-      { key: "kenh", to: "/admin/cai-dat", label: "Kênh", search: { m: "kenh" }, active: onPath(pathname, "/admin/cai-dat") && panel === "kenh" },
-      { key: "nv", to: "/admin/nhan-vien", label: "Nhân viên", active: onPath(pathname, "/admin/nhan-vien") },
-      { key: "quyen", to: "/admin/nhom-quyen", label: "Nhóm quyền", active: onPath(pathname, "/admin/nhom-quyen") },
-      { key: "kn", to: "/admin/ket-noi", label: "Kết nối", active: onPath(pathname, "/admin/ket-noi") },
-    ];
-  }
   if (["/admin/vi", "/admin/chuyen-nop", "/admin/chi-phi", "/admin/duyet-chi", "/admin/cong-no"].some((path) => pathname === path)) {
     const money = [
       { key: "vi", to: "/admin/vi", label: "Ví" },
