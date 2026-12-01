@@ -89,6 +89,8 @@ function CodBody() {
                 await setCodReceived({ data: { orderId: line.id, received: !line.codReceivedAt } });
                 toast.success(line.codReceivedAt ? "Đã bỏ đánh dấu" : "Đã nhận COD");
                 await queryClient.invalidateQueries({ queryKey: ["cod", month] });
+                await queryClient.invalidateQueries({ queryKey: ["money"] });
+                await queryClient.invalidateQueries({ queryKey: ["collect"] });
               }}
             >
               {line.codReceivedAt ? "Bỏ nhận" : "Đã nhận COD"}

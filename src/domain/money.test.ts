@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { appendCollection, buildLedger, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, removeCollection, SHOP_TILL_ID, updateCollection, walletCards, walletOfMethod, type CashOrder } from "./money.ts";
+import { appendCollection, buildLedger, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, remainOf, removeCollection, SHOP_TILL_ID, updateCollection, walletCards, walletOfMethod, type CashOrder } from "./money.ts";
 
 function order(partial: Partial<CashOrder> & Pick<CashOrder, "id" | "code">): CashOrder {
   return {
@@ -92,8 +92,23 @@ test("đơn cần thu bỏ đơn hủy và đơn đã đủ tiền", () => {
     order({ id: "c", code: "C", depositPaid: 40000, createdAt: "2026-10-02T05:00:00.000Z" }),
     order({ id: "d", code: "D", total: null, createdAt: "2026-10-03T05:00:00.000Z" }),
     order({ id: "e", code: "E", status: "draft_upload" }),
+    order({ id: "f", code: "F", isTest: true, depositPaid: 0 }),
   ]);
   assert.deepEqual(rows.map((row) => row.code), ["D", "C"]);
+});
+
+test("remainOf cộng phí giao khách trả và trừ cọc", () => {
+  assert.equal(
+    remainOf({
+      total: 100000,
+      depositPaid: 50000,
+      status: "nhan_don",
+      discount: 0,
+      shipping: { customerShip: 25000 },
+    }),
+    75000,
+  );
+  assert.equal(remainOf({ total: 100000, depositPaid: 0, status: "huy" }), 0);
 });
 
 test("sổ ví cộng thu, trừ chi và giữ điều chỉnh", () => {

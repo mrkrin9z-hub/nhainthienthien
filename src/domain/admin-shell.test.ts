@@ -98,10 +98,13 @@ test("admin có việc hằng ngày và đơn dạng cột", () => {
   assert.match(form, /Phí giao khách trả/);
   assert.match(form, /setCustomerShip\(""\)/);
   assert.match(form, /fulfillment === "pickup" \|\| customerShip/);
-  assert.match(form, /prevGoods/);
+  assert.match(form, /lastHintFee/);
   assert.match(readFileSync(new URL("../routes/admin.chi-phi.tsx", import.meta.url), "utf8"), /updateExpense/);
   assert.match(readFileSync(new URL("../routes/admin.chi-phi.tsx", import.meta.url), "utf8"), /Sửa khoản chi/);
   assert.match(readFileSync(new URL("../lib/admin.functions.ts", import.meta.url), "utf8"), /editExpense/);
+  assert.match(readFileSync(new URL("../lib/orders.functions.ts", import.meta.url), "utf8"), /customerShip/);
+  assert.match(readFileSync(new URL("../server/service.ts", import.meta.url), "utf8"), /refreshCodAmount/);
+  assert.match(readFileSync(new URL("../routes/admin.vi.tsx", import.meta.url), "utf8"), /phân bổ/);
   assert.match(form, /In hóa đơn/);
   assert.match(form, /to="\/admin\/phieu\/\$code"/);
   assert.match(detail, /DeleteOrderDialog/);

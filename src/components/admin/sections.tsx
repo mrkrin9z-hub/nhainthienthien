@@ -62,7 +62,13 @@ export function GoodsLinks() {
   const me = useQuery({ queryKey: ["me"], queryFn: () => getMe() });
   const role = me.data?.role;
   const items = [
-    ...(role === "owner" || role === "sale" ? [{ to: "/admin/san-pham", label: "Quản lý sản phẩm" }] : []),
+    ...(role === "owner" || role === "sale"
+      ? [
+          { to: "/admin/san-pham", label: "Quản lý sản phẩm" },
+          { to: "/admin/trang-chu", label: "Trang chủ" },
+          { to: "/admin/anh", label: "Ảnh sản phẩm" },
+        ]
+      : []),
     { to: "/admin/kho", label: "Kho" },
   ];
   return <SectionLinks label="Hàng hóa" items={items} />;

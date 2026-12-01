@@ -301,7 +301,7 @@ function ProductPage() {
         </div>
 
         <div className="mx-2.5 mt-3 md:mx-0">
-          <ShopInfoBlock hours={config.data?.hours} phone={phone} zalo={zalo} />
+          <ShopInfoBlock hours={config.data?.hours} phone={phone} zalo={zalo} address={config.data?.address} />
         </div>
 
         <div className="card mx-2.5 mt-3 px-3.5 py-3 md:mx-0 md:px-5">

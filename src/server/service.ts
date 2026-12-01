@@ -571,6 +571,19 @@ function stockLinesSignature(items: { skuId: string; quantity: number }[]): stri
     .join("|");
 }
 
+/** Cập nhật số COD thu hộ theo tổng + phí ship hiện tại. */
+function refreshCodAmount(order: Order) {
+  if ((order.paymentMethod || "").toLowerCase() !== "cod") return;
+  if (order.total == null) return;
+  const discount = order.discount ?? 0;
+  const ship = order.fulfillment === "pickup" ? 0 : (orderShipping(order).customerShip ?? 0);
+  order.shipping = {
+    ...orderShipping(order),
+    customerShip: order.fulfillment === "pickup" ? null : orderShipping(order).customerShip ?? null,
+    codAmount: Math.max(0, order.total - discount + ship),
+  };
+}
+
 function refreshDeposit(state: ShopState, order: Order) {
   const items = order.items.map((item) => ({ size: state.skus.find((s) => s.id === item.skuId)?.size ?? null }));
   order.depositRequired = depositFor({
@@ -598,6 +611,7 @@ export async function createWebOrder(input: {
   fulfillment: "pickup" | "delivery";
   address: string;
   idempotencyKey: string;
+  customerShip?: number | null;
   items: { skuId: string; quantity: number }[];
 }) {
   return mutate(async (state) => {
@@ -616,6 +630,7 @@ export async function createWebOrder(input: {
     );
     const totals = sumItems(items);
     const accessToken = crypto.randomUUID().replaceAll("-", "");
+    const customerShip = input.fulfillment === "pickup" ? null : (input.customerShip ?? null);
     const order: Order = {
       id: nid(),
       code: nextCode(state),
@@ -629,7 +644,11 @@ export async function createWebOrder(input: {
       internalNote: "",
       dueDate: null,
       marketplaceCode: "",
-      shipping: { ...blankShipping(), carrier: defaultCarrier({ channel: "tai_tiem", source: "web", fulfillment: input.fulfillment }) },
+      shipping: {
+        ...blankShipping(),
+        carrier: defaultCarrier({ channel: "tai_tiem", source: "web", fulfillment: input.fulfillment }),
+        customerShip,
+      },
       items,
       subtotal: totals.subtotal,
       total: totals.total,
@@ -1821,6 +1840,7 @@ export async function reviseOrder(
       // Đổi lấy tại tiệm ↔ giao có thể đổi trừ tem dù không sửa dòng hàng.
       resyncOrderStockForItems(state, order, actor.id);
     }
+    refreshCodAmount(order);
     order.updatedAt = nowIso();
     const after = order.items.map((item) => `${item.quantity}× ${item.skuCode}`).join(", ");
     if (input.items) {
@@ -1847,7 +1867,14 @@ export async function setOrderFulfillment(actor: Actor, input: { orderId: string
     const before = order.fulfillment;
     order.fulfillment = input.fulfillment;
     order.shipMode = input.fulfillment === "pickup" ? "pickup" : "tu_giao";
-    if (input.fulfillment === "pickup") order.address = "";
+    if (input.fulfillment === "pickup") {
+      order.address = "";
+      order.shipping = { ...orderShipping(order), customerShip: null };
+    }
+    if (order.printDeducted || order.packDeducted) {
+      resyncOrderStockForItems(state, order, actor.id);
+    }
+    refreshCodAmount(order);
     order.updatedAt = nowIso();
     audit(state, actor.id, "order.fulfillment", order.id, { fulfillment: before }, { fulfillment: order.fulfillment });
   });
@@ -1884,9 +1911,13 @@ export async function saveOrderCommerce(
     order.shipBy = input.shipBy;
     order.autoCancelAt = input.autoCancelAt;
     order.designFileUrl = input.designFileUrl.trim() || null;
+    const beforeFulfillment = order.fulfillment;
     order.shipMode = input.shipMode;
     order.fulfillment = fulfillmentFor(input.shipMode);
-    if (input.shipMode === "pickup") order.address = "";
+    if (input.shipMode === "pickup") {
+      order.address = "";
+      order.shipping = { ...orderShipping(order), customerShip: null };
+    }
     order.deskIssue = input.deskIssue || null;
     order.customerNote = input.customerNote.trim();
     order.shipping = { ...orderShipping(order), carrier: input.carrier.trim(), tracking: input.tracking.trim() };
@@ -1900,6 +1931,10 @@ export async function saveOrderCommerce(
       item.sellerSku = row.sellerSku.trim();
       item.variant = row.variant.trim();
     }
+    if ((order.printDeducted || order.packDeducted) && beforeFulfillment !== order.fulfillment) {
+      resyncOrderStockForItems(state, order, actor.id);
+    }
+    refreshCodAmount(order);
     order.updatedAt = nowIso();
     audit(state, actor.id, "order.commerce", order.id, null, { shipMode: order.shipMode, channelOrderId: order.channelOrderId });
   });
@@ -1975,6 +2010,8 @@ export async function addDeposit(actor: Actor, input: { orderId: string; amount:
     const order = state.orders.find((item) => item.id === input.orderId);
     if (!order) throw new Error("Không tìm thấy đơn.");
     if (marketplaceEditLocked(order.channel)) throw new Error("Đơn TikTok hoặc Shopee không thu tiền trên web.");
+    if (order.status === "huy") throw new Error("Đơn đã hủy, không thu thêm.");
+    if (order.isTest) throw new Error("Đơn thử không ghi vào ví.");
     const before = order.depositPaid;
     const next = appendCollection(
       order,
@@ -2012,6 +2049,7 @@ export async function editDeposit(
     if (!order) throw new Error("Không tìm thấy đơn.");
     if (marketplaceEditLocked(order.channel)) throw new Error("Đơn TikTok hoặc Shopee không thu tiền trên web.");
     if (order.status === "huy") throw new Error("Đơn đã hủy, không sửa thanh toán.");
+    if (order.isTest) throw new Error("Đơn thử không sửa thanh toán.");
     const before = order.depositPaid;
     const next = updateCollection(
       order,
@@ -2043,6 +2081,7 @@ export async function deleteDeposit(actor: Actor, input: { orderId: string; paym
     if (!order) throw new Error("Không tìm thấy đơn.");
     if (marketplaceEditLocked(order.channel)) throw new Error("Đơn TikTok hoặc Shopee không thu tiền trên web.");
     if (order.status === "huy") throw new Error("Đơn đã hủy, không xóa thanh toán.");
+    if (order.isTest) throw new Error("Đơn thử không xóa thanh toán.");
     const before = order.depositPaid;
     const next = removeCollection(order, input.paymentId, paymentBackfillId(order.id, input.paymentId));
     order.payments = next.payments;
@@ -3317,23 +3356,30 @@ export async function handCash(actor: Actor, input: { staffId?: string; amount: 
 }
 
 function cashOrders(state: ShopState): CashOrder[] {
-  return state.orders.map((order) => {
-    const row: CashOrder = {
-      id: order.id,
-      code: order.code,
-      customerName: customerName(state, order.customerId).name,
-      status: order.status,
-      total: order.total,
-      depositPaid: order.depositPaid,
-      depositMethod: order.depositMethod,
-      depositBy: order.depositBy,
-      createdAt: order.createdAt,
-    };
-    if (order.payments && order.payments.length > 0) {
-      row.payments = order.payments.map((payment) => ({ at: payment.at, amount: payment.amount, method: payment.method, by: payment.by }));
-    }
-    return row;
-  });
+  return state.orders
+    .filter((order) => !order.isTest)
+    .map((order) => {
+      const row: CashOrder = {
+        id: order.id,
+        code: order.code,
+        customerName: customerName(state, order.customerId).name,
+        status: order.status,
+        total: order.total,
+        depositPaid: order.depositPaid,
+        depositMethod: order.depositMethod,
+        depositBy: order.depositBy,
+        createdAt: order.createdAt,
+        discount: order.discount ?? 0,
+        shipping: {
+          customerShip: orderShipping(order).customerShip ?? null,
+          codAmount: orderShipping(order).codAmount ?? null,
+        },
+      };
+      if (order.payments && order.payments.length > 0) {
+        row.payments = order.payments.map((payment) => ({ at: payment.at, amount: payment.amount, method: payment.method, by: payment.by }));
+      }
+      return row;
+    });
 }
 
 export async function moneyDesk(actor: Actor, month: string) {
@@ -4630,26 +4676,47 @@ export async function markCodReceived(actor: Actor, orderId: string, received: b
     if (received && (order.status === "huy" || order.isTest)) throw new Error("Đơn hủy hoặc đơn thử không ghi nhận COD.");
     if (received) {
       if (!previous.codWalletId) {
+        const due = remainOf({
+          total: order.total,
+          depositPaid: order.depositPaid,
+          status: order.status,
+          discount: order.discount ?? 0,
+          shipping: { customerShip: previous.customerShip ?? null, codAmount: previous.codAmount ?? null },
+        });
         const net = Math.round((previous.codAmount ?? 0) - (previous.shipFee ?? 0));
-        if (net !== 0) {
-          const id = nid();
-          state.walletAdjusts = state.walletAdjusts ?? [];
-          state.walletAdjusts.push({
-            id,
-            at: nowIso(),
-            wallet: "chuyen_khoan",
-            amount: net,
-            note: `COD ${order.code} sau trừ phí ship`,
-            by: actor.id,
-          });
-          previous.codWalletId = id;
+        const amount = due != null && due > 0 ? due : Math.max(0, net);
+        if (amount > 0) {
+          // Ghi lần thu để công nợ/ví khớp; không dùng adjust riêng (tránh cộng đôi).
+          const paymentId = nid();
+          const next = appendCollection(
+            order,
+            { id: paymentId, at: nowIso(), amount, method: "Chuyển khoản", by: actor.id },
+            nid(),
+          );
+          order.payments = next.payments;
+          order.depositPaid = next.depositPaid;
+          order.depositMethod = next.depositMethod;
+          order.depositBy = next.depositBy;
+          previous.codWalletId = paymentId;
         }
       }
       order.shipping = { ...previous, codReceivedAt: previous.codReceivedAt ?? nowIso() };
-    } else {
-      if (previous.codWalletId) {
-        state.walletAdjusts = (state.walletAdjusts ?? []).filter((row) => row.id !== previous.codWalletId);
+    } else if (previous.codWalletId) {
+      const adjustBefore = (state.walletAdjusts ?? []).length;
+      state.walletAdjusts = (state.walletAdjusts ?? []).filter((row) => row.id !== previous.codWalletId);
+      if ((state.walletAdjusts ?? []).length === adjustBefore) {
+        try {
+          const next = removeCollection(order, previous.codWalletId, paymentBackfillId(order.id, previous.codWalletId));
+          order.payments = next.payments;
+          order.depositPaid = next.depositPaid;
+          order.depositMethod = next.depositMethod;
+          order.depositBy = next.depositBy;
+        } catch {
+          // Phiếu cũ có thể đã sửa tay — vẫn bỏ cờ nhận COD.
+        }
       }
+      order.shipping = { ...previous, codReceivedAt: null, codWalletId: null };
+    } else {
       order.shipping = { ...previous, codReceivedAt: null, codWalletId: null };
     }
     audit(state, actor.id, "order.cod", order.id, { codReceivedAt: previous.codReceivedAt }, { received });

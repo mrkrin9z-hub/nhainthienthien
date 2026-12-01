@@ -39,6 +39,8 @@ test("menu phẳng có Hình ảnh, Media, Web và Thu chi trên slide", () => {
   assert.equal(paths.includes("/admin/giao-hang"), false);
   assert.equal(paths.includes("/admin/vi"), true);
   assert.equal(paths.includes("/admin/chi-phi"), true);
+  assert.equal(paths.includes("/admin/duyet-chi"), true);
+  assert.equal(paths.includes("/admin/cong-no"), true);
   assert.equal(paths.includes("/admin/trang-chu"), true);
   assert.equal(paths.includes("/admin/anh"), true);
   assert.deepEqual([...MANAGE_SKIP].sort(), ["/manage/garments", "/manage/tools"].sort());
@@ -60,11 +62,12 @@ test("không còn bridge StudioBase; menu không kéo trang phụ", () => {
     "/admin/chat",
     "/admin/lich",
     "/admin/in-don",
-    "/admin/duyet-chi",
   ]) {
     assert.equal(paths.includes(hidden), false, hidden);
   }
   assert.equal(paths.includes("/admin/chuyen-nop"), true);
+  assert.equal(paths.includes("/admin/duyet-chi"), true);
+  assert.equal(paths.includes("/admin/cong-no"), true);
   assert.deepEqual(STUDIO_BRIDGES, {});
   const modes = ADMIN_MODULE_GROUPS.flatMap((g) => g.items).map((i) => i.mode);
   assert.ok(modes.every((mode) => mode === "live" || mode === undefined));
@@ -86,6 +89,7 @@ test("modulesForRole tôn trọng role và danh sách allowed", () => {
     "Ví tiền",
     "Nhập chi",
     "Chuyển nộp",
+    "Công nợ",
     "Thống kê khách hàng",
     "Nhân sự",
   ]);
@@ -111,6 +115,8 @@ test("owner thấy đủ mục kể cả Hình ảnh, Feedback, Web và Thu chi;
     "/admin/vi",
     "/admin/chi-phi",
     "/admin/chuyen-nop",
+    "/admin/duyet-chi",
+    "/admin/cong-no",
     "/admin/bao-cao",
     "/admin/khach",
     "/admin/viec",

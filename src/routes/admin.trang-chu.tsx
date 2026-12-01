@@ -127,11 +127,17 @@ function HomepageAdminBody() {
         title="Quản lý trang chủ"
         hint="Sửa chữ, liên hệ, cam kết và danh sách sản phẩm hiện trên nhainthienthien.com. Lưu vào dữ liệu, áp dụng ngay."
         actions={
-          <Button className="min-h-10 rounded-xl bg-blue-600 hover:bg-blue-700" disabled={saving} onClick={() => void saveAll()}>
+          <Button
+            className="min-h-10 rounded-xl bg-blue-600 hover:bg-blue-700"
+            disabled={saving || !data.data || data.isLoading}
+            onClick={() => void saveAll()}
+          >
             {saving ? "Đang lưu…" : "Lưu trang chủ"}
           </Button>
         }
       />
+      {data.isLoading ? <p className="text-muted-foreground">Đang tải nội dung trang chủ…</p> : null}
+      {data.isError ? <p className="font-semibold text-destructive">{(data.error as Error).message}</p> : null}
 
       <section className="space-y-3 rounded-2xl border bg-card p-4">
         <h2 className="text-base font-bold">Nội dung trang chủ</h2>
@@ -180,7 +186,18 @@ function HomepageAdminBody() {
         <div className="space-y-2">
           <p className="text-sm font-semibold">Cam kết trên trang chủ</p>
           {commitments.map((item, index) => (
-            <Input key={index} className="min-h-11" value={item} onChange={(event) => setCommitments((current) => current.map((row, rowIndex) => (rowIndex === index ? event.target.value : row)))} />
+            <div key={index} className="flex gap-2">
+              <Input className="min-h-11" value={item} onChange={(event) => setCommitments((current) => current.map((row, rowIndex) => (rowIndex === index ? event.target.value : row)))} />
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 shrink-0"
+                disabled={commitments.length <= 1}
+                onClick={() => setCommitments((current) => current.filter((_, rowIndex) => rowIndex !== index))}
+              >
+                Xóa
+              </Button>
+            </div>
           ))}
           <Button type="button" variant="outline" className="min-h-10" onClick={() => setCommitments((current) => [...current, ""])}>
             Thêm dòng cam kết

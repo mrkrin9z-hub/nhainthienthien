@@ -99,11 +99,15 @@ function PhotosBody() {
                   variant="outline"
                   className="mt-3 min-h-11"
                   onClick={async () => {
-                    await clearGroupPhoto({ data: { slug: group.slug } });
-                    toast.success("Đã về ảnh mẫu");
-                    await queryClient.invalidateQueries({ queryKey: ["group-photos"] });
-                    await queryClient.invalidateQueries({ queryKey: ["catalog"] });
-                    await queryClient.invalidateQueries({ queryKey: ["web-products"] });
+                    try {
+                      await clearGroupPhoto({ data: { slug: group.slug } });
+                      toast.success("Đã về ảnh mẫu");
+                      await queryClient.invalidateQueries({ queryKey: ["group-photos"] });
+                      await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+                      await queryClient.invalidateQueries({ queryKey: ["web-products"] });
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Không xóa được ảnh");
+                    }
                   }}
                 >
                   Dùng lại ảnh mẫu
@@ -120,10 +124,14 @@ function PhotosBody() {
                           type="button"
                           className="absolute -right-1 -top-1 rounded-full bg-white px-1.5 text-xs font-bold shadow"
                           onClick={async () => {
-                            await clearGroupGalleryPhoto({ data: { slug: group.slug, id } });
-                            toast.success("Đã xóa ảnh thư viện");
-                            await queryClient.invalidateQueries({ queryKey: ["group-photos"] });
-                            await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+                            try {
+                              await clearGroupGalleryPhoto({ data: { slug: group.slug, id } });
+                              toast.success("Đã xóa ảnh thư viện");
+                              await queryClient.invalidateQueries({ queryKey: ["group-photos"] });
+                              await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+                            } catch (error) {
+                              toast.error(error instanceof Error ? error.message : "Không xóa được ảnh");
+                            }
                           }}
                         >
                           ×

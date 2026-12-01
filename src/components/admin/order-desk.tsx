@@ -241,13 +241,19 @@ export function OrderDesk({
       });
     return shipEstimate(lines, fulfillment, shipPolicy);
   }, [chosen, fulfillment, shipPolicy]);
-  const prevGoods = useRef<number | null>(null);
+  const lastHintFee = useRef<number | null>(null);
   useEffect(() => {
-    // Lần đầu có tổng hàng + giao hàng mà chưa nhập phí → gợi ý luôn, khỏi bấm «Áp dụng».
-    if (fulfillment === "delivery" && customerShip.trim() === "" && goods != null && prevGoods.current == null) {
-      setCustomerShip(String(shipHint.fee));
+    if (fulfillment !== "delivery" || goods == null) {
+      if (fulfillment === "pickup") lastHintFee.current = null;
+      return;
     }
-    prevGoods.current = goods;
+    const current = customerShip.trim() === "" ? null : digits(customerShip);
+    // Trống hoặc vẫn đúng gợi ý trước → theo gợi ý mới (freeship / đổi hàng).
+    const untouched = current === null || (lastHintFee.current != null && current === lastHintFee.current);
+    if (untouched) {
+      setCustomerShip(String(shipHint.fee));
+      lastHintFee.current = shipHint.fee;
+    }
   }, [fulfillment, goods, shipHint.fee, customerShip]);
   const shipGap = goods == null ? 0 : freeshipRemain(goods, shipHint.freeFrom);
   const enteredPay = !isCodPay && Number.isFinite(digits(deposit)) ? digits(deposit) : 0;
@@ -618,7 +624,10 @@ export function OrderDesk({
                     type="button"
                     className="font-semibold text-[#2563eb] hover:underline disabled:opacity-50"
                     disabled={fieldsLocked || goods == null}
-                    onClick={() => setCustomerShip(String(shipHint.fee))}
+                    onClick={() => {
+                      setCustomerShip(String(shipHint.fee));
+                      lastHintFee.current = shipHint.fee;
+                    }}
                   >
                     Áp dụng gợi ý
                   </button>
