@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { appendCollection, buildLedger, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, SHOP_TILL_ID, walletCards, walletOfMethod, type CashOrder } from "./money.ts";
+import { appendCollection, buildLedger, expenseReport, expenseStamp, handoverError, holderBalances, inkPurchaseExpense, ordersToCollect, removeCollection, SHOP_TILL_ID, updateCollection, walletCards, walletOfMethod, type CashOrder } from "./money.ts";
 
 function order(partial: Partial<CashOrder> & Pick<CashOrder, "id" | "code">): CashOrder {
   return {
@@ -47,6 +47,42 @@ test("cọc cũ là một khoản tại lúc tạo đơn, không cộng đôi kh
   assert.equal(second.payments.length, 3);
   assert.equal(second.payments.filter((row) => row.id === "backfill").length, 1);
   assert.equal(second.depositPaid, 170000);
+});
+
+test("sửa và xóa lần thu cập nhật tổng và trừ bù ví người thu", () => {
+  const base = {
+    createdAt: "2026-10-01T05:00:00.000Z",
+    depositPaid: 0,
+    depositMethod: "",
+    depositBy: null as string | null,
+    payments: [
+      { id: "p1", at: "2026-10-01T05:00:00.000Z", amount: 100000, method: "Tiền mặt", by: "sale" },
+      { id: "p2", at: "2026-10-02T05:00:00.000Z", amount: 50000, method: "Chuyển khoản", by: "sale" },
+    ],
+  };
+  const edited = updateCollection(base, "p1", { amount: 80000, method: "Tiền mặt" }, "bf");
+  assert.equal(edited.depositPaid, 130000);
+  assert.equal(edited.payments.find((row) => row.id === "p1")?.amount, 80000);
+
+  const removed = removeCollection({ ...base, depositPaid: 150000, payments: base.payments }, "p2", "bf");
+  assert.equal(removed.depositPaid, 100000);
+  assert.equal(removed.payments.length, 1);
+
+  const holders = holderBalances({
+    orders: [
+      order({
+        id: "o1",
+        code: "TT1",
+        depositPaid: removed.depositPaid,
+        depositMethod: removed.depositMethod,
+        depositBy: removed.depositBy,
+        payments: removed.payments,
+      }),
+    ],
+    expenses: [],
+    staff: [{ id: "sale", name: "Sale" }],
+  });
+  assert.equal(holders.find((row) => row.staffId === "sale")?.tien_mat, 100000);
 });
 
 test("đơn cần thu bỏ đơn hủy và đơn đã đủ tiền", () => {

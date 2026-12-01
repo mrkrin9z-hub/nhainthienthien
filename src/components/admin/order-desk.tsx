@@ -19,6 +19,7 @@ import { depositMethodLabel, isMarketplace, PAYMENT_METHODS, RETAIL_PAYMENT_METH
 import { CHANNEL_LABEL, type Channel } from "@/domain/types";
 import { getCustomers } from "@/lib/admin.functions";
 import { formatMaybe, formatVnd } from "@/lib/brand";
+import { freeshipRemain, shipEstimate, type ShipPolicy } from "@/lib/ship-estimate";
 
 const control = "min-h-11 w-full rounded-xl border border-input bg-background px-3 text-sm";
 const card = "space-y-3 rounded-2xl border border-border/70 bg-card p-4 shadow-sm";
@@ -29,10 +30,20 @@ export type DeskSku = {
   name: string;
   groupName: string;
   label: string;
+  size?: string;
+  widthCm?: number | null;
+  heightCm?: number | null;
   prices?: Partial<Record<Channel, number | null>>;
   minTotals?: Partial<Record<Channel, number | null>>;
   soldOn?: Channel[];
 };
+
+function skuSize(sku: DeskSku | undefined): { width: number | null; height: number | null } {
+  if (!sku) return { width: null, height: null };
+  if (sku.widthCm != null || sku.heightCm != null) return { width: sku.widthCm ?? null, height: sku.heightCm ?? null };
+  const match = sku.size?.match(/(\d+)\s*[x×]\s*(\d+)/i);
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : { width: null, height: null };
+}
 
 type Line = {
   key: string;
@@ -101,7 +112,10 @@ export function OrderDesk({
   transfer = null,
   orderCode = null,
   statusLabel = null,
+  shipPolicy = null,
   onSave,
+  onUpdatePayment,
+  onDeletePayment,
 }: {
   mode: "create" | "edit";
   owner: boolean;
@@ -118,6 +132,8 @@ export function OrderDesk({
   orderCode?: string | null;
   /** Nhãn trạng thái hiện trên banner (chế độ sửa). */
   statusLabel?: string | null;
+  /** Chính sách phí ship từ Cài đặt (tuỳ chọn). */
+  shipPolicy?: Partial<ShipPolicy> | null;
   initial: {
     channel: Channel;
     fullName: string;
@@ -135,9 +151,11 @@ export function OrderDesk({
     lines: { key: string; skuId: string; quantity: number; unitPrice: string; variant?: string; discount?: number | string | null }[];
   };
   paidSoFar: number;
-  payments?: { at: string; amount: number; method: string; byName: string }[];
+  payments?: { id: string; at: string; amount: number; method: string; byName: string }[];
   transfer?: { image: string; content: string; token?: string | null; bank: string; holder: string; amount: number } | null;
   onSave: (value: DeskSave) => Promise<void>;
+  onUpdatePayment?: (payment: { id: string; amount: number; method: string }) => Promise<void>;
+  onDeletePayment?: (paymentId: string) => Promise<void>;
 }) {
   const [channel, setChannel] = useState<Channel>(initial.channel);
   const [fullName, setFullName] = useState(initial.fullName);
@@ -164,9 +182,14 @@ export function OrderDesk({
   const [deposit, setDeposit] = useState("");
   const [payOpen, setPayOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editingPaymentId, setEditingPaymentId] = useState<string | null>(null);
+  const [editAmount, setEditAmount] = useState("");
+  const [editMethod, setEditMethod] = useState("Tiền mặt");
+  const [paymentBusy, setPaymentBusy] = useState(false);
   const payChoices = retail ? RETAIL_PAYMENT_METHODS : PAYMENT_METHODS;
   const isCodPay = commercePay === "cod";
   const canCollect = mode === "create" || (retail && !fieldsLocked);
+  const canEditPayments = mode === "edit" && !fieldsLocked && Boolean(onUpdatePayment || onDeletePayment);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const customers = useQuery({
@@ -209,6 +232,16 @@ export function OrderDesk({
   }, [safeCatalog, channel, lines]);
   const chosen = priced.filter((line) => line.sku);
   const goods = chosen.length > 0 && chosen.every((line) => line.lineTotal !== null) ? chosen.reduce((sum, line) => sum + (line.lineTotal ?? 0), 0) : null;
+  const shipHint = useMemo(() => {
+    const lines = chosen
+      .filter((line) => line.lineTotal != null)
+      .map((line) => {
+        const size = skuSize(line.sku);
+        return { width: size.width, height: size.height, amount: line.lineTotal ?? 0 };
+      });
+    return shipEstimate(lines, fulfillment, shipPolicy);
+  }, [chosen, fulfillment, shipPolicy]);
+  const shipGap = goods == null ? 0 : freeshipRemain(goods, shipHint.freeFrom);
   const enteredPay = !isCodPay && Number.isFinite(digits(deposit)) ? digits(deposit) : 0;
   const draftPaid = mode === "create" ? enteredPay : 0;
   const collectAmount = mode === "edit" ? enteredPay : 0;
@@ -541,11 +574,36 @@ export function OrderDesk({
             </p>
           </div>
           <div className="space-y-2 text-sm">
-            {compact ? null : (
-              <label className="flex items-center justify-between gap-2">
-                <span className="text-muted-foreground">Phí giao khách trả</span>
-                <MoneyInput className="h-9 w-32 text-right" value={customerShip} disabled={fieldsLocked} placeholder="Để trống" aria-label="Phí giao khách trả" onValueChange={(value) => setCustomerShip(value == null ? "" : String(value))} />
-              </label>
+            {fulfillment === "delivery" ? (
+              <div className="space-y-2">
+                <label className="flex items-center justify-between gap-2">
+                  <span className="text-muted-foreground">Phí giao khách trả</span>
+                  <MoneyInput
+                    className="h-9 w-32 text-right"
+                    value={customerShip}
+                    disabled={fieldsLocked}
+                    placeholder="0"
+                    aria-label="Phí giao khách trả"
+                    onValueChange={(value) => setCustomerShip(value == null ? "" : String(value))}
+                  />
+                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
+                  <span>
+                    Gợi ý {formatVnd(shipHint.fee)}
+                    {shipGap > 0 ? ` · còn thiếu ${formatVnd(shipGap)} để freeship` : shipHint.fee === 0 && goods != null ? " · đủ freeship" : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="font-semibold text-[#2563eb] hover:underline disabled:opacity-50"
+                    disabled={fieldsLocked || goods == null}
+                    onClick={() => setCustomerShip(String(shipHint.fee))}
+                  >
+                    Áp dụng gợi ý
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted-foreground">Lấy tại tiệm — không tính phí ship.</p>
             )}
             {payments.length > 0 ? (
               <ul className="space-y-2 border-t pt-3">
@@ -554,8 +612,9 @@ export function OrderDesk({
                   const when = Number.isNaN(at.getTime())
                     ? ""
                     : at.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" });
+                  const editing = editingPaymentId === payment.id;
                   return (
-                    <li key={`${payment.at}-${index}`} className="rounded-xl border bg-slate-50/80 px-3 py-2.5">
+                    <li key={payment.id || `${payment.at}-${index}`} className="rounded-xl border bg-slate-50/80 px-3 py-2.5">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-bold text-foreground">Lần {index + 1}</p>
                         <p className="text-sm font-extrabold text-[#2563eb]">{formatVnd(payment.amount)}</p>
@@ -567,6 +626,85 @@ export function OrderDesk({
                         {when}
                         {payment.method ? ` · ${payment.method}` : ""}
                       </p>
+                      {canEditPayments && !editing ? (
+                        <div className="mt-2 flex gap-2">
+                          <button
+                            type="button"
+                            className="text-xs font-semibold text-[#2563eb] hover:underline"
+                            disabled={paymentBusy}
+                            onClick={() => {
+                              setEditingPaymentId(payment.id);
+                              setEditAmount(String(payment.amount));
+                              setEditMethod(payment.method || "Tiền mặt");
+                            }}
+                          >
+                            Sửa
+                          </button>
+                          {onDeletePayment ? (
+                            <button
+                              type="button"
+                              className="text-xs font-semibold text-destructive hover:underline"
+                              disabled={paymentBusy}
+                              onClick={async () => {
+                                if (!window.confirm("Xóa lần thanh toán này? Ví người thu sẽ trừ bù số đã ghi.")) return;
+                                setPaymentBusy(true);
+                                try {
+                                  await onDeletePayment(payment.id);
+                                  toast.success("Đã xóa thanh toán và trừ bù ví");
+                                } catch (error) {
+                                  toast.error(error instanceof Error ? error.message : "Không xóa được");
+                                } finally {
+                                  setPaymentBusy(false);
+                                }
+                              }}
+                            >
+                              Xóa
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {canEditPayments && editing && onUpdatePayment ? (
+                        <div className="mt-2 space-y-2 rounded-lg border bg-background p-2">
+                          <MoneyInput
+                            className="h-9"
+                            value={editAmount}
+                            aria-label="Số tiền thanh toán"
+                            onValueChange={(value) => setEditAmount(value == null ? "" : String(value))}
+                          />
+                          <select className={control} value={editMethod} onChange={(event) => setEditMethod(event.target.value)} aria-label="Hình thức thanh toán">
+                            {["Tiền mặt", "Chuyển khoản", "Ví cửa hàng"].map((method) => (
+                              <option key={method} value={method}>
+                                {method}
+                              </option>
+                            ))}
+                          </select>
+                          <p className="text-[11px] text-muted-foreground">Sửa/xóa sẽ trừ bù ví cá nhân người thu theo số mới.</p>
+                          <div className="flex gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={paymentBusy || !Number.isFinite(digits(editAmount)) || digits(editAmount) <= 0}
+                              onClick={async () => {
+                                setPaymentBusy(true);
+                                try {
+                                  await onUpdatePayment({ id: payment.id, amount: digits(editAmount), method: editMethod });
+                                  setEditingPaymentId(null);
+                                  toast.success("Đã sửa thanh toán và cập nhật ví");
+                                } catch (error) {
+                                  toast.error(error instanceof Error ? error.message : "Không sửa được");
+                                } finally {
+                                  setPaymentBusy(false);
+                                }
+                              }}
+                            >
+                              Lưu
+                            </Button>
+                            <Button type="button" size="sm" variant="ghost" disabled={paymentBusy} onClick={() => setEditingPaymentId(null)}>
+                              Hủy
+                            </Button>
+                          </div>
+                        </div>
+                      ) : null}
                     </li>
                   );
                 })}

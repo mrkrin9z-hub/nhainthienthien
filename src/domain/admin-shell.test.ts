@@ -4,10 +4,10 @@ import test from "node:test";
 
 import { marketplaceEditLocked, orderRevisionBlock } from "./order-edit.ts";
 
-test("đơn đã trừ kho hoặc đã xong thì không sửa sản phẩm", () => {
+test("đơn đã trừ kho vẫn sửa sản phẩm; hủy/xong phải mở lại", () => {
   assert.equal(orderRevisionBlock({ status: "nhan_don", printDeducted: false, packDeducted: false }, true), null);
-  assert.match(orderRevisionBlock({ status: "in", printDeducted: true, packDeducted: false }, true) ?? "", /đã trừ kho/);
-  assert.equal(orderRevisionBlock({ status: "in", printDeducted: true, packDeducted: false }, false), null);
+  assert.equal(orderRevisionBlock({ status: "in", printDeducted: true, packDeducted: false }, true), null);
+  assert.equal(orderRevisionBlock({ status: "dong_goi", printDeducted: true, packDeducted: false }, true), null);
   assert.match(orderRevisionBlock({ status: "xong", printDeducted: false, packDeducted: false }, false) ?? "", /Mở lại đơn/);
 });
 
@@ -84,10 +84,18 @@ test("admin có việc hằng ngày và đơn dạng cột", () => {
   assert.match(detail, /retail=\{retail\}/);
   assert.match(detail, /Thêm · QR ảnh/);
   assert.match(detail, /OrderDesk/);
+  assert.match(detail, /onUpdatePayment/);
+  assert.match(detail, /onDeletePayment/);
+  assert.match(detail, /hoàn kho dòng cũ/);
+  assert.doesNotMatch(detail, /data\.printDeducted \|\| data\.packDeducted \|\| data\.status/);
   assert.match(form, /Người thu/);
   assert.match(form, /Lần \{index \+ 1\}/);
   assert.match(form, /setPayOpen\(true\)/);
   assert.match(form, />Thanh toán</);
+  assert.match(form, /onUpdatePayment/);
+  assert.match(form, /onDeletePayment/);
+  assert.match(form, /Áp dụng gợi ý/);
+  assert.match(form, /Phí giao khách trả/);
   assert.match(form, /In hóa đơn/);
   assert.match(form, /to="\/admin\/phieu\/\$code"/);
   assert.match(detail, /DeleteOrderDialog/);
@@ -124,6 +132,12 @@ test("admin có việc hằng ngày và đơn dạng cột", () => {
   assert.match(modules, /label: "Quản lý sản phẩm"/);
   assert.doesNotMatch(modules, /title: "Tiền"/);
   assert.doesNotMatch(modules, /to: "\/admin\/thu"/);
+  assert.match(modules, /title: "Thu chi"/);
+  assert.match(modules, /label: "Ví tiền"/);
+  assert.match(modules, /label: "Nhập chi"/);
+  assert.match(modules, /title: "Web"/);
+  assert.match(modules, /label: "Trang chủ"/);
+  assert.match(modules, /label: "Ảnh sản phẩm"/);
   assert.match(modules, /label: "Thống kê báo cáo"/);
   assert.match(modules, /label: "Thống kê khách hàng"/);
   assert.doesNotMatch(modules, /label: "Nhận đơn"/);
@@ -131,7 +145,6 @@ test("admin có việc hằng ngày và đơn dạng cột", () => {
   assert.doesNotMatch(modules, /to: "\/admin\/in-don"/);
   assert.doesNotMatch(modules, /to: "\/admin\/giao-hang"/);
   assert.doesNotMatch(modules, /label: "Chat"/);
-  assert.doesNotMatch(modules, /label: "Ví tiền"/);
   assert.match(modules, /managePath: "\/manage\/orders"/);
   assert.match(modules, /MANAGE_SKIP/);
   assert.match(modules, /\/manage\/garments/);
@@ -179,7 +192,13 @@ test("admin có việc hằng ngày và đơn dạng cột", () => {
   assert.match(readFileSync(new URL("../routes/gui-anh.\$token.tsx", import.meta.url), "utf8"), /Gửi ảnh/);
   assert.match(readFileSync(new URL("../components/admin/order-qr-dialog.tsx", import.meta.url), "utf8"), /gui-anh|QR|upload/i);
   assert.match(readFileSync(new URL("../components/admin/desk-tabs.tsx", import.meta.url), "utf8"), /Chuyển nộp/);
+  assert.match(readFileSync(new URL("../components/admin/desk-tabs.tsx", import.meta.url), "utf8"), /"\/admin\/vi"/);
+  assert.match(readFileSync(new URL("../components/admin/desk-tabs.tsx", import.meta.url), "utf8"), /Trang chủ/);
   assert.match(readFileSync(new URL("../components/admin/desk-tabs.tsx", import.meta.url), "utf8"), /Báo hỏng/);
+  assert.match(readFileSync(new URL("../domain/stock.ts", import.meta.url), "utf8"), /resyncOrderStockForItems/);
+  assert.match(readFileSync(new URL("../lib/admin.functions.ts", import.meta.url), "utf8"), /updateDeposit/);
+  assert.match(readFileSync(new URL("../lib/admin.functions.ts", import.meta.url), "utf8"), /deleteDeposit/);
+  assert.match(readFileSync(new URL("../lib/ship-estimate.ts", import.meta.url), "utf8"), /DEFAULT_SHIP_POLICY/);
   assert.match(readFileSync(new URL("../components/admin/order-manager.tsx", import.meta.url), "utf8"), /In bill/);
   assert.match(desk, /modulesForRole/);
   assert.match(readFileSync(new URL("../routes/admin.bao-cao-chi.tsx", import.meta.url), "utf8"), /Báo cáo chi phí/);

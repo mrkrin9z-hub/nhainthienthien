@@ -52,6 +52,14 @@ export type PublicConfig = {
   commitments?: string[];
   /** null khi có R2, Drive hoặc Supabase. 10485760 khi ảnh vào KV hoặc đĩa. */
   maxPhotoBytes: number | null;
+  /** Chính sách phí ship công khai (có thể chỉnh trong Cài đặt vận hành). */
+  ship?: {
+    smallFee: number;
+    largeFee: number;
+    smallFreeFrom: number;
+    largeFreeFrom: number;
+    largeMinCm: number;
+  };
 };
 
 export const getCatalog = createServerFn({ method: "GET" }).handler(async (): Promise<CatalogProduct[]> => {

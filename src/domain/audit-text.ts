@@ -16,6 +16,8 @@ export const AUDIT_ACTIONS: { action: string; label: string }[] = [
   { action: "album.link", label: "Gắn album" },
   { action: "order.status", label: "Chuyển bước" },
   { action: "order.deposit", label: "Cọc" },
+  { action: "order.deposit.edit", label: "Sửa thanh toán" },
+  { action: "order.deposit.delete", label: "Xóa thanh toán" },
   { action: "order.import", label: "Nhập đơn sàn" },
   { action: "order.shipping", label: "Giao hàng" },
   { action: "order.cod", label: "COD" },
@@ -69,6 +71,11 @@ const SETTING_LABEL: Record<string, string> = {
   fbAdsPercent: "Facebook quảng cáo %",
   fbCodPercent: "Facebook phí COD %",
   fbShipping: "Phí ship Facebook",
+  shipSmallFee: "Phí ship hàng nhỏ",
+  shipLargeFee: "Phí ship hàng lớn",
+  shipSmallFreeFrom: "Freeship hàng nhỏ từ",
+  shipLargeFreeFrom: "Freeship hàng lớn từ",
+  shipLargeMinCm: "Hàng lớn từ cạnh (cm)",
   walkinCommissionPercent: "Tại tiệm hoa hồng %",
   marginYellowPercent: "Ngưỡng vàng lãi gộp (%)",
   marginRedPercent: "Ngưỡng đỏ",
@@ -122,6 +129,11 @@ const MONEY_KEYS = new Set([
   "shopeeInfra",
   "shopeePiship",
   "fbShipping",
+  "shipSmallFee",
+  "shipLargeFee",
+  "shipSmallFreeFrom",
+  "shipLargeFreeFrom",
+  "shipLargeMinCm",
   "depositMinTotal",
   "breakevenMonth",
   "breakevenDay",
@@ -204,6 +216,10 @@ function detailOf(item: Pick<Audit, "action" | "entity" | "before" | "after">, s
       return `nhập đơn sàn ${text(after?.code) || orderCode(shop, item.entity)}${after?.platform ? ` mã ${text(after.platform)}` : ""}${channelBit(after?.channel)}`;
     case "order.deposit":
       return `ghi cọc đơn ${orderCode(shop, item.entity)}: ${dong(before?.depositPaid)} → ${dong(after?.depositPaid)}${after?.method ? ` (${text(after.method)})` : ""}`;
+    case "order.deposit.edit":
+      return `sửa thanh toán đơn ${orderCode(shop, item.entity)}: ${dong(before?.depositPaid)} → ${dong(after?.depositPaid)}${after?.method ? ` (${text(after.method)})` : ""}`;
+    case "order.deposit.delete":
+      return `xóa thanh toán đơn ${orderCode(shop, item.entity)}: ${dong(before?.depositPaid)} → ${dong(after?.depositPaid)}`;
     case "order.shipping":
       return `sửa giao hàng đơn ${orderCode(shop, item.entity)}: ${shippingBits(before, after)}`;
     case "order.cod":

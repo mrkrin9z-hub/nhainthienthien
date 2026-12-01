@@ -103,3 +103,19 @@ export function syncOrderStock(state: ShopState, order: Order, next: OrderStatus
     order.packDeducted = false;
   }
 }
+
+/**
+ * Sau khi đổi sản phẩm trên đơn đã trừ kho: hoàn đúng số đã trừ theo dòng cũ,
+ * rồi trừ lại theo dòng mới ở cùng trạng thái hiện tại.
+ */
+export function resyncOrderStockForItems(state: ShopState, order: Order, by: string | null) {
+  if (order.packDeducted) {
+    giveBack(state, order, "pack", by);
+    order.packDeducted = false;
+  }
+  if (order.printDeducted) {
+    giveBack(state, order, "print", by);
+    order.printDeducted = false;
+  }
+  syncOrderStock(state, order, order.status, by);
+}

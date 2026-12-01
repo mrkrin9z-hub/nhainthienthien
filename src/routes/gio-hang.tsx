@@ -5,7 +5,7 @@ import { ShoppingCart, Store, Trash2, Truck } from "lucide-react";
 
 import { SiteHeader } from "@/components/site/SiteHeader";
 import { ImagePlaceholder, Stepper } from "@/components/site/shop-ui";
-import { catalogQueryOptions, type CatalogProduct, type CatalogVariant } from "@/lib/catalog.functions";
+import { catalogQueryOptions, publicConfigQueryOptions, type CatalogProduct, type CatalogVariant } from "@/lib/catalog.functions";
 import { designNote, itemsParam, useCart, type CartLine } from "@/lib/cart";
 import { lineAmount } from "@/domain/calc";
 import { formatVnd } from "@/lib/brand";
@@ -13,7 +13,11 @@ import { variantThumb } from "@/lib/product-media";
 import { shipEstimate } from "@/lib/ship-estimate";
 
 export const Route = createFileRoute("/gio-hang")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(catalogQueryOptions),
+  loader: ({ context }) =>
+    Promise.all([
+      context.queryClient.ensureQueryData(catalogQueryOptions),
+      context.queryClient.ensureQueryData(publicConfigQueryOptions),
+    ]),
   head: () => ({
     meta: [
       { title: "Giỏ hàng — Nhà In Thiên Thiên" },
@@ -27,6 +31,7 @@ type Row = CartLine & { key: string; product: CatalogProduct; variant: CatalogVa
 
 function CartPage() {
   const { data: products } = useSuspenseQuery(catalogQueryOptions);
+  const { data: config } = useSuspenseQuery(publicConfigQueryOptions);
   const cart = useCart();
   const navigate = useNavigate();
   const [unselected, setUnselected] = useState<Set<string>>(new Set());
@@ -50,6 +55,7 @@ function CartPage() {
   const ship = shipEstimate(
     picked.map((r) => ({ width: r.variant.width, height: r.variant.height, amount: r.amount })),
     "delivery",
+    config.ship,
   );
   const shipGap = picked.length ? Math.max(0, ship.freeFrom - subtotal) : 0;
   const allOn = rows.length > 0 && picked.length === rows.length;

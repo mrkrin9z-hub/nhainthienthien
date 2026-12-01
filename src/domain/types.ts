@@ -108,6 +108,16 @@ export type Settings = {
   fbShipping: number | null;
   /** Đóng gói Facebook, đồng/đơn. Thiếu thì chưa tính vào lãi. */
   fbPackFixed?: number | null;
+  /** Phí ship khách lẻ / web — hàng nhỏ (đồng). Thiếu thì dùng mặc định 25.000. */
+  shipSmallFee?: number;
+  /** Phí ship hàng lớn (đồng). Thiếu thì 30.000. */
+  shipLargeFee?: number;
+  /** Mốc freeship hàng nhỏ (đồng). Thiếu thì 300.000. */
+  shipSmallFreeFrom?: number;
+  /** Mốc freeship hàng lớn (đồng). Thiếu thì 450.000. */
+  shipLargeFreeFrom?: number;
+  /** Cạnh dài ≥ số này (cm) thì tính phí/mốc hàng lớn. Thiếu thì 75. */
+  shipLargeMinCm?: number;
   walkinCommissionPercent: number;
   marginYellowPercent: number;
   marginRedPercent: number;
@@ -175,6 +185,8 @@ export type Settings = {
   mediaMenu20261117?: boolean;
   /** Đã thêm Quản lý trang chủ + Ảnh sản phẩm vào menu một lần. */
   homepageMenu20261124?: boolean;
+  /** Đã thêm Ví / Nhập chi / Chuyển nộp vào menu một lần. */
+  moneyMenu20261201?: boolean;
   /** Nội dung trang chủ (hero, liên hệ, cam kết). Sửa trong /admin/trang-chu, áp dụng ngay. */
   siteContent?: SiteContent;
   /** Đã gắn gỗ cho ảnh TG, định mức nam châm theo khổ, và 9 lọ mực. Không chạy lại. */

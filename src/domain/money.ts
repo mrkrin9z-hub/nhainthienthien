@@ -236,24 +236,93 @@ export function appendCollection(
 ): { payments: StoredPayment[]; depositPaid: number; depositMethod: string; depositBy: string | null } {
   const amount = Math.round(payment.amount);
   const method = payment.method.trim() || "Tiền mặt";
-  const existing = order.payments ?? [];
-  const payments = existing.length > 0 ? existing.map((row) => ({ ...row })) : [];
-  if (payments.length === 0 && order.depositPaid > 0) {
-    payments.push({
-      id: backfillId,
-      at: order.createdAt,
-      amount: order.depositPaid,
-      method: order.depositMethod || "Tiền mặt",
-      by: order.depositBy,
-    });
-  }
+  const payments = materializePayments(order, backfillId);
   payments.push({ ...payment, amount, method });
+  return summarizePayments(payments);
+}
+
+/** Đưa khoản cọc cũ (chỉ có depositPaid) thành mảng payments có id ổn định. */
+export function materializePayments(
+  order: {
+    createdAt: string;
+    depositPaid: number;
+    depositMethod: string;
+    depositBy: string | null;
+    payments?: StoredPayment[];
+  },
+  backfillId: string,
+): StoredPayment[] {
+  const existing = order.payments ?? [];
+  if (existing.length > 0) return existing.map((row) => ({ ...row }));
+  if (order.depositPaid > 0) {
+    return [
+      {
+        id: backfillId,
+        at: order.createdAt,
+        amount: order.depositPaid,
+        method: order.depositMethod || "Tiền mặt",
+        by: order.depositBy,
+      },
+    ];
+  }
+  return [];
+}
+
+export function summarizePayments(payments: StoredPayment[]): {
+  payments: StoredPayment[];
+  depositPaid: number;
+  depositMethod: string;
+  depositBy: string | null;
+} {
+  const rows = payments.map((row) => ({ ...row, amount: Math.round(row.amount), method: row.method.trim() || "Tiền mặt" }));
+  const last = rows[rows.length - 1];
   return {
-    payments,
-    depositPaid: order.depositPaid + amount,
-    depositMethod: method,
-    depositBy: payment.by,
+    payments: rows,
+    depositPaid: rows.reduce((sum, row) => sum + row.amount, 0),
+    depositMethod: last?.method ?? "",
+    depositBy: last?.by ?? null,
   };
+}
+
+/** Sửa một lần thu. Ví cá nhân theo người thu sẽ đổi theo số mới (holderBalances đọc từ payments). */
+export function updateCollection(
+  order: {
+    createdAt: string;
+    depositPaid: number;
+    depositMethod: string;
+    depositBy: string | null;
+    payments?: StoredPayment[];
+  },
+  paymentId: string,
+  patch: { amount: number; method: string },
+  backfillId: string,
+): { payments: StoredPayment[]; depositPaid: number; depositMethod: string; depositBy: string | null } {
+  const amount = Math.round(patch.amount);
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Số tiền chưa đúng.");
+  const payments = materializePayments(order, backfillId);
+  const hit = payments.find((row) => row.id === paymentId);
+  if (!hit) throw new Error("Không thấy lần thanh toán.");
+  hit.amount = amount;
+  hit.method = patch.method.trim() || "Tiền mặt";
+  return summarizePayments(payments);
+}
+
+/** Xóa một lần thu. Số đã cộng ví người thu sẽ bị trừ bù khi đọc lại holderBalances. */
+export function removeCollection(
+  order: {
+    createdAt: string;
+    depositPaid: number;
+    depositMethod: string;
+    depositBy: string | null;
+    payments?: StoredPayment[];
+  },
+  paymentId: string,
+  backfillId: string,
+): { payments: StoredPayment[]; depositPaid: number; depositMethod: string; depositBy: string | null } {
+  const payments = materializePayments(order, backfillId);
+  const next = payments.filter((row) => row.id !== paymentId);
+  if (next.length === payments.length) throw new Error("Không thấy lần thanh toán.");
+  return summarizePayments(next);
 }
 
 /** Ngày chi lưu lúc giữa trưa giờ Việt Nam để tháng báo cáo khớp ngày đã chọn. */

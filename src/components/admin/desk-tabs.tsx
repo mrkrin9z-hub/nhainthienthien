@@ -28,24 +28,21 @@ export function tabsFor(pathname: string, search: Record<string, unknown>, role:
     ];
     return stock;
   }
-  if (role === "owner" && ["/admin/cai-dat", "/admin/nhan-vien", "/admin/nhom-quyen", "/admin/ket-noi"].some((path) => onPath(pathname, path))) {
-    return [
-      { key: "ch", to: "/admin/cai-dat", label: "Cửa hàng", search: { m: "cua-hang" }, active: onPath(pathname, "/admin/cai-dat") && panel === "cua-hang" },
-      { key: "von", to: "/admin/cai-dat", label: "Giá vốn", search: { m: "chi-phi" }, active: onPath(pathname, "/admin/cai-dat") && panel === "chi-phi" },
-      { key: "kenh", to: "/admin/cai-dat", label: "Kênh", search: { m: "kenh" }, active: onPath(pathname, "/admin/cai-dat") && panel === "kenh" },
-      { key: "nv", to: "/admin/nhan-vien", label: "Nhân viên", active: onPath(pathname, "/admin/nhan-vien") },
-      { key: "quyen", to: "/admin/nhom-quyen", label: "Nhóm quyền", active: onPath(pathname, "/admin/nhom-quyen") },
-      { key: "kn", to: "/admin/ket-noi", label: "Kết nối", active: onPath(pathname, "/admin/ket-noi") },
-    ];
-  }
-  if (["/admin/chuyen-nop", "/admin/chi-phi", "/admin/duyet-chi", "/admin/cong-no"].some((path) => pathname === path)) {
+  if (["/admin/vi", "/admin/chuyen-nop", "/admin/chi-phi", "/admin/duyet-chi", "/admin/cong-no"].some((path) => pathname === path)) {
     const money = [
+      { key: "vi", to: "/admin/vi", label: "Ví" },
       { key: "nop", to: "/admin/chuyen-nop", label: "Chuyển nộp" },
       { key: "chi", to: "/admin/chi-phi", label: "Chi" },
       ...(role === "owner" ? [{ key: "duyet", to: "/admin/duyet-chi", label: "Duyệt chi" }] : []),
       { key: "no", to: "/admin/cong-no", label: "Công nợ" },
     ];
     return money.map((item) => ({ ...item, active: pathname === item.to }));
+  }
+  if (["/admin/trang-chu", "/admin/anh"].some((path) => pathname === path)) {
+    return [
+      { key: "home", to: "/admin/trang-chu", label: "Trang chủ", active: pathname === "/admin/trang-chu" },
+      { key: "anh", to: "/admin/anh", label: "Ảnh sản phẩm", active: pathname === "/admin/anh" },
+    ];
   }
   if (role === "owner" && (pathname === "/admin/bao-cao" || pathname === "/admin/bao-cao-chi" || pathname === "/admin/loi-nhuan")) {
     return [

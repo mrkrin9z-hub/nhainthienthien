@@ -51,8 +51,23 @@ export const ADMIN_MODULE_GROUPS: AdminModuleGroup[] = [
     items: [{ to: "/admin/san-pham", label: "Quản lý sản phẩm", roles: ["owner", "sale"], mode: "live" }],
   },
   {
+    title: "Web",
+    items: [
+      { to: "/admin/trang-chu", label: "Trang chủ", roles: ["owner", "sale"], mode: "live" },
+      { to: "/admin/anh", label: "Ảnh sản phẩm", roles: ["owner", "sale"], mode: "live" },
+    ],
+  },
+  {
     title: "Kho vật tư",
     items: [{ to: "/admin/kho", label: "Kho vật tư", roles: ["owner", "sale", "production"], printShopOnly: true, mode: "live" }],
+  },
+  {
+    title: "Thu chi",
+    items: [
+      { to: "/admin/vi", label: "Ví tiền", roles: ["owner", "sale"], managePath: "/manage/wallet", mode: "live" },
+      { to: "/admin/chi-phi", label: "Nhập chi", roles: ["owner", "sale"], managePath: "/manage/expenses", mode: "live" },
+      { to: "/admin/chuyen-nop", label: "Chuyển nộp", roles: ["owner", "sale"], mode: "live" },
+    ],
   },
   {
     title: "Thống kê báo cáo",
