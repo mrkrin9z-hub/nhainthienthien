@@ -168,6 +168,50 @@ test("migration gắn Media vào roleModules sổ cũ một lần", () => {
   assert.equal(roleModules[0]!.modules.filter((path) => path === "/admin/media").length, before);
 });
 
+test("migration gắn Ví / Nhập chi / Chuyển nộp vào menu một lần", () => {
+  const roleModules: RoleModules[] = [
+    { role: "owner", modules: ["/admin"] },
+    { role: "sale", modules: ["/admin"] },
+    { role: "production", modules: ["/admin"] },
+  ];
+  const state = {
+    settings: {
+      zaloDefaultMigrated: true,
+      mediaMenu20261117: true,
+      homepageMenu20261124: true,
+      moneyMenu20261201: false,
+      menuLinks20261022: true,
+      taskMenu20261023: true,
+      catalogImport20261022: true,
+      hrApproved20261022: true,
+      orderDesk20261024: true,
+      deskBom20261023: true,
+      groupSupply20261024: true,
+      inkMl20261024: true,
+      inkExpense20261024: true,
+      checklist20261023: true,
+      fixedCosts: [{ key: "x", label: "x", amount: 1 }],
+    } as unknown as Settings,
+    roleModules,
+    groups: [],
+    skus: [],
+    prices: [],
+    materials: [],
+    boms: [],
+    orders: [],
+    staff: [],
+  };
+  assert.equal(applyStoreMigrations(state), true);
+  assert.equal(state.settings.moneyMenu20261201, true);
+  for (const path of ["/admin/vi", "/admin/chi-phi", "/admin/chuyen-nop"]) {
+    assert.ok(roleModules[0]!.modules.includes(path), path);
+    assert.ok(roleModules[1]!.modules.includes(path), path);
+  }
+  assert.equal(roleModules[2]!.modules.includes("/admin/vi"), false);
+  applyStoreMigrations(state);
+  assert.equal(roleModules[0]!.modules.filter((path) => path === "/admin/vi").length, 1);
+});
+
 test("migration gắn Quản lý trang chủ và Ảnh sản phẩm vào menu một lần", () => {
   const roleModules: RoleModules[] = [
     { role: "owner", modules: ["/admin", "/admin/gia"] },

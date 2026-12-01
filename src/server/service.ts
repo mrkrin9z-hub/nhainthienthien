@@ -563,6 +563,14 @@ function sumItems(items: { lineTotal: number | null }[]): { subtotal: number | n
   return { subtotal, total: subtotal };
 }
 
+/** Chữ ký sku×số lượng — dùng để biết có cần hoàn/trừ kho lại khi sửa đơn. */
+function stockLinesSignature(items: { skuId: string; quantity: number }[]): string {
+  return items
+    .map((item) => `${item.skuId}:${item.quantity}`)
+    .sort()
+    .join("|");
+}
+
 function refreshDeposit(state: ShopState, order: Order) {
   const items = order.items.map((item) => ({ size: state.skus.find((s) => s.id === item.skuId)?.size ?? null }));
   order.depositRequired = depositFor({
@@ -1632,14 +1640,15 @@ export async function createManualOrder(
     const customer = upsertCustomer(state, { name: input.fullName, phone: input.phone, address: input.address });
     const items = buildItems(state, input.channel, actor.role, input.items);
     const totals = sumItems(items);
+    const customerShip = input.fulfillment === "pickup" ? null : (input.customerShip ?? null);
     const ship = {
       ...blankShipping(),
       carrier: defaultCarrier({ channel: input.channel, source: "manual", fulfillment: input.fulfillment }),
-      customerShip: input.customerShip ?? null,
+      customerShip,
     };
     if (isCod && totals.total != null) {
       const discount = input.discount ?? 0;
-      const remain = Math.max(0, totals.total - discount + (input.customerShip ?? 0));
+      const remain = Math.max(0, totals.total - discount + (customerShip ?? 0));
       ship.codAmount = remain;
     }
     const order: Order = {
@@ -1744,6 +1753,8 @@ export async function reviseOrder(
     const customer = upsertCustomer(state, { name, phone: input.phone, address: input.address });
     const before = order.items.map((item) => `${item.quantity}× ${item.skuCode}`).join(", ");
     const beforeLines: LineSnap[] = order.items.map((item) => ({ name: item.name, quantity: item.quantity, unitPrice: item.unitPrice }));
+    const beforeFulfillment = order.fulfillment;
+    const beforeStockSig = stockLinesSignature(order.items);
     order.customerId = customer.id;
     order.address = input.address.trim();
     order.customerNote = input.note.trim();
@@ -1751,7 +1762,9 @@ export async function reviseOrder(
     order.shipMode = input.fulfillment === "pickup" ? "pickup" : "tu_giao";
     order.dueDate = input.dueDate;
     if (input.discount !== undefined) order.discount = input.discount;
-    if (input.customerShip !== undefined) {
+    if (input.fulfillment === "pickup") {
+      order.shipping = { ...orderShipping(order), customerShip: null };
+    } else if (input.customerShip !== undefined) {
       order.shipping = { ...orderShipping(order), customerShip: input.customerShip };
     }
     if (input.shipBy !== undefined) order.shipBy = input.shipBy;
@@ -1759,11 +1772,13 @@ export async function reviseOrder(
     if (input.designFileUrl !== undefined) order.designFileUrl = input.designFileUrl?.trim() || null;
     if (input.items) {
       const needStockResync = order.printDeducted || order.packDeducted;
+      const remaining = [...order.items];
       const items = input.items.map((item) => {
         const sku = skuOrThrow(state, item.skuId);
         const group = state.groups.find((row) => row.id === sku.groupId);
         const listed = priceOf(state.prices, sku.id, order.channel)?.price ?? null;
-        const previous = order.items.find((row) => row.skuId === sku.id);
+        const previousIndex = remaining.findIndex((row) => row.skuId === sku.id);
+        const previous = previousIndex >= 0 ? remaining.splice(previousIndex, 1)[0] : undefined;
         let unitPrice = listed;
         if (item.unitPrice !== undefined && item.unitPrice !== null && item.unitPrice !== listed) {
           const kept = previous?.unitPrice === item.unitPrice;
@@ -1797,7 +1812,14 @@ export async function reviseOrder(
       order.subtotal = totals.subtotal;
       order.total = totals.total;
       refreshDeposit(state, order);
-      if (needStockResync) resyncOrderStockForItems(state, order, actor.id);
+      const stockChanged = beforeStockSig !== stockLinesSignature(items);
+      const fulfillmentAffectsStock = beforeFulfillment !== order.fulfillment;
+      if (needStockResync && (stockChanged || fulfillmentAffectsStock)) {
+        resyncOrderStockForItems(state, order, actor.id);
+      }
+    } else if ((order.printDeducted || order.packDeducted) && beforeFulfillment !== order.fulfillment) {
+      // Đổi lấy tại tiệm ↔ giao có thể đổi trừ tem dù không sửa dòng hàng.
+      resyncOrderStockForItems(state, order, actor.id);
     }
     order.updatedAt = nowIso();
     const after = order.items.map((item) => `${item.quantity}× ${item.skuCode}`).join(", ");
@@ -3192,6 +3214,43 @@ export async function deleteExpense(actor: Actor, id: string) {
     const [row] = state.expenses.splice(index, 1);
     if (!row) throw new Error("Không thấy khoản chi.");
     audit(state, actor.id, "cost.expense", row.id, { name: row.name, amount: row.amount }, null);
+  });
+}
+
+/** Sửa khoản chi. Ví người ghi chi đổi theo số/ví mới khi đọc lại holderBalances. */
+export async function editExpense(
+  actor: Actor,
+  input: {
+    id: string;
+    name: string;
+    amount: number;
+    note: string;
+    category?: string;
+    wallet?: string;
+    date?: string;
+  },
+) {
+  assertRole(actor, ["owner"]);
+  const name = input.name.trim();
+  const amount = Math.round(input.amount);
+  if (!name || !Number.isFinite(amount) || amount <= 0) throw new Error("Chi phí chưa đủ.");
+  const category = EXPENSE_CATEGORIES.some((item) => item.id === input.category) ? input.category! : "khac";
+  const wallet = input.wallet === "chuyen_khoan" ? "chuyen_khoan" : "tien_mat";
+  await mutate(async (state) => {
+    const row = state.expenses.find((item) => item.id === input.id);
+    if (!row) throw new Error("Không thấy khoản chi.");
+    const before = { name: row.name, amount: row.amount, wallet: row.wallet, category: row.category };
+    row.name = name;
+    row.amount = amount;
+    row.note = input.note.trim();
+    row.category = category;
+    row.wallet = wallet;
+    if (input.date) {
+      const stamp = expenseStamp(input.date);
+      row.at = stamp.at;
+      row.month = stamp.month;
+    }
+    audit(state, actor.id, "cost.expense.edit", row.id, before, { name, amount, wallet, category });
   });
 }
 
