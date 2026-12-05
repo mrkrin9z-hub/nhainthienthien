@@ -12,7 +12,7 @@ import { photoLimitLabel } from "@/domain/order-upload";
 import { guessImageMime } from "@/domain/upload-pool";
 import { publicConfigQueryOptions } from "@/lib/catalog.functions";
 import { keepScreenAwake, uploadOriginalsInPool } from "@/lib/customer-upload";
-import { postFormWithProgress } from "@/lib/drive-put";
+import { postFormWithProgress, uploadFailureMessage } from "@/lib/drive-put";
 import { createAlbumTickets, finalizeAlbumUploads, prepareAlbumDriveUpload } from "@/lib/orders.functions";
 
 export const Route = createFileRoute("/gui-anh/")({
@@ -39,7 +39,10 @@ type Row = {
 function SharedUploadPage() {
   const navigate = useNavigate();
   const config = useQuery(publicConfigQueryOptions);
+  const configReady = config.isSuccess;
   const limit = config.data ? config.data.maxPhotoBytes : undefined;
+  // Chỉ bật Drive trực tiếp khi đã biết chắc maxPhotoBytes === null (Drive đã nối).
+  // Trước khi config về: không gửi — tránh nhầm sang /api/public/album.
   const direct = limit === null;
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
@@ -66,6 +69,10 @@ function SharedUploadPage() {
 
   async function send() {
     const pending = rows.filter((row) => row.status === "pending" || row.status === "error");
+    if (!configReady) {
+      setError("Đang tải cấu hình. Đợi một chút rồi gửi lại.");
+      return;
+    }
     if (customerName.trim().length < 2) {
       setError("Nhập họ tên.");
       return;
@@ -151,7 +158,7 @@ function SharedUploadPage() {
         search: { album: tickets.albumId, phone: tickets.phone, name: customerName.trim(), count: String(ok.length) },
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chưa gửi được ảnh.");
+      setError(uploadFailureMessage(err instanceof Error ? err.message : "Chưa gửi được ảnh."));
     } finally {
       releaseWake();
       setBusy(false);
@@ -253,9 +260,14 @@ function SharedUploadPage() {
             </div>
           ) : null}
           {error ? <p className="text-sm font-semibold text-destructive">{error}</p> : null}
-          <Button type="button" className="min-h-12 w-full bg-accent text-accent-foreground hover:bg-accent/90" disabled={busy} onClick={() => void send()}>
+          <Button
+            type="button"
+            className="min-h-12 w-full bg-accent text-accent-foreground hover:bg-accent/90"
+            disabled={busy || !configReady}
+            onClick={() => void send()}
+          >
             {busy ? <Loader2 className="size-4 animate-spin" /> : null}
-            Gửi ảnh
+            {configReady ? "Gửi ảnh" : "Đang tải…"}
           </Button>
         </section>
       </main>

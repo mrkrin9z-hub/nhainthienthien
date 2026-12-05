@@ -1,4 +1,4 @@
-import { postFormWithProgress, putDriveFile, type UploadProgress } from "@/lib/drive-put";
+import { postFormWithProgress, putDriveFile, uploadFailureMessage, type UploadProgress } from "@/lib/drive-put";
 import { UPLOAD_CONCURRENCY, UPLOAD_RETRIES, mapPool, withUploadRetries } from "@/domain/upload-pool";
 
 export type LocalUploadRow = {
@@ -86,7 +86,8 @@ export async function uploadOriginalsInPool<T extends LocalUploadRow>(opts: {
       failed += 1;
       loadedBy.set(item.key, 0);
       rejected.push(item);
-      const message = error instanceof Error ? error.message : "Không tải được ảnh.";
+      const raw = error instanceof Error ? error.message : "Không tải được ảnh.";
+      const message = uploadFailureMessage(raw);
       opts.onStatus(item.key, { status: "error", message });
       tick();
     }

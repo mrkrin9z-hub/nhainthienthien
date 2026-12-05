@@ -15,7 +15,7 @@ import { sheetOptionLabel, sizeChoices, sizeSummary } from "@/domain/catalog-lab
 import { ChoiceChip } from "@/components/site/choice-chip";
 import { photoLimitLabel } from "@/domain/order-upload";
 import { catalogQueryOptions, publicConfigQueryOptions, type CatalogProduct } from "@/lib/catalog.functions";
-import { postFormWithProgress, putDriveFile } from "@/lib/drive-put";
+import { postFormWithProgress, putDriveFile, uploadFailureMessage } from "@/lib/drive-put";
 import { createOrder, createUploadTickets, finalizeOrderUploads, prepareOrderDriveUpload, submitOrder } from "@/lib/orders.functions";
 import { keepScreenAwake } from "@/lib/customer-upload";
 import { UPLOAD_CONCURRENCY, withUploadRetries } from "@/domain/upload-pool";
@@ -217,7 +217,7 @@ function OrderPage() {
     const message = err instanceof Error ? err.message : "";
     if (!message) return fallback;
     if (/failed to fetch|networkerror|load failed|network request failed|mạng/i.test(message)) return "Mất kết nối mạng. Kiểm tra mạng rồi bấm thử lại";
-    return message;
+    return uploadFailureMessage(message);
   }
 
   async function handleSubmit(opts: { sendLater?: boolean } = {}) {

@@ -15,7 +15,7 @@ import { guessImageMime } from "@/domain/upload-pool";
 import { publicStatusLabel } from "@/domain/public-status";
 import { formatMaybe } from "@/lib/brand";
 import { keepScreenAwake, uploadOriginalsInPool } from "@/lib/customer-upload";
-import { postFormWithProgress } from "@/lib/drive-put";
+import { postFormWithProgress, uploadFailureMessage } from "@/lib/drive-put";
 import {
   acknowledgeCustomerPhotos,
   createUploadTickets,
@@ -202,7 +202,7 @@ export function CustomerUploadScreen({ token }: { token: string }) {
       setDone({ code: result.code, fileCount: result.fileCount || ok.length });
       setRows([]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Chưa gửi được.");
+      setError(uploadFailureMessage(err instanceof Error ? err.message : "Chưa gửi được."));
     } finally {
       releaseWake();
       setBusy(false);
