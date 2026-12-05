@@ -1,5 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { guessImageMime } from "@/domain/upload-pool";
+
 export const Route = createFileRoute("/api/public/album")({
   server: {
     handlers: {
@@ -10,22 +12,22 @@ export const Route = createFileRoute("/api/public/album")({
         const fileId = String(form.get("fileId") ?? "");
         const file = form.get("file");
         if (!(file instanceof File) || !albumId || !phone || !fileId) {
-          return new Response("Thiếu ảnh hoặc số điện thoại.", { status: 400 });
+          return Response.json({ error: "Thiếu ảnh hoặc số điện thoại." }, { status: 400 });
         }
-        const { storeAlbumBytes } = await import("@/server/service");
         try {
+          const { storeAlbumBytes } = await import("@/server/service");
           const saved = await storeAlbumBytes({
             albumId,
             phone,
             fileId,
             bytes: new Uint8Array(await file.arrayBuffer()),
-            mime: file.type || "image/jpeg",
+            mime: guessImageMime(file),
           });
+          return Response.json({ ok: true, ...saved });
         } catch (error) {
           const message = error instanceof Error ? error.message : "Không lưu được ảnh.";
-          return new Response(message, { status: 400 });
+          return Response.json({ error: message }, { status: 400 });
         }
-        return Response.json({ ok: true, ...saved });
       },
     },
   },

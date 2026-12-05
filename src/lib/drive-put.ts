@@ -32,6 +32,29 @@ export async function putDriveFile(uploadUrl: string, file: File, mime: string, 
   throw new Error("Không tải được ảnh lên Drive.");
 }
 
+/** Đọc message lỗi từ response upload — không bao giờ hiện HTML thô cho khách. */
+export function uploadFailureMessage(raw: string, status = 500): string {
+  const text = (raw || "").trim();
+  if (!text) return `Không tải được ảnh (${status}).`;
+  if (/^<!doctype|^<html|This page didn't load|Something went wrong on our end/i.test(text)) {
+    return "Máy chủ gặp lỗi khi nhận ảnh. Thử gửi lại.";
+  }
+  try {
+    const json = JSON.parse(text) as { error?: unknown; message?: unknown };
+    if (typeof json.error === "string" && json.error.trim()) return clipUploadMessage(json.error);
+    if (typeof json.message === "string" && json.message.trim()) return clipUploadMessage(json.message);
+  } catch {
+    /* plain text */
+  }
+  if (text.includes("<") || text.length > 180) return "Không tải được ảnh. Thử gửi lại.";
+  return clipUploadMessage(text);
+}
+
+function clipUploadMessage(message: string): string {
+  const clean = message.replace(/\s+/g, " ").trim();
+  return clean.length > 180 ? `${clean.slice(0, 177)}…` : clean;
+}
+
 /** POST multipart với thanh tiến độ (XMLHttpRequest). */
 export function postFormWithProgress(url: string, body: FormData, onProgress?: UploadProgress): Promise<unknown> {
   return new Promise((resolve, reject) => {
@@ -60,7 +83,7 @@ export function postFormWithProgress(url: string, body: FormData, onProgress?: U
         }
         return;
       }
-      reject(new Error(xhr.responseText || "Không tải được ảnh."));
+      reject(new Error(uploadFailureMessage(xhr.responseText, xhr.status)));
     };
     xhr.onerror = () => {
       done();
